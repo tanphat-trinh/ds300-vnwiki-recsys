@@ -1,4 +1,4 @@
-"""Runner integration on a synthetic snapshot. No student model is trained."""
+"""Exercise validation, selection and test with a stub model and synthetic history."""
 
 import csv
 import gzip

@@ -1,8 +1,8 @@
 # DS300 · Gợi ý bài viết cho editor Wikipedia tiếng Việt
 
-Từ lịch sử chỉnh sửa của một editor, có thể dự đoán họ sẽ sửa thêm những bài nào trong kỳ tới?
+Dựa vào lịch sử chỉnh sửa và nội dung bài viết, có thể dự đoán một editor sẽ sửa những bài nào trong kỳ tới?
 
-Mục tiêu của nhóm là so sánh 5 model trên dữ liệu từ [MediaWiki History và Wikipedia Monthly](dataset/README.md). Đầu mỗi kỳ, hệ thống xếp hạng các bài mà editor chưa sửa kể từ đầu năm 2022. Một gợi ý được tính là trúng nếu editor sửa bài đó trong kỳ.
+Nhóm so sánh 5 model trên dữ liệu từ [MediaWiki History và Wikipedia Monthly](dataset/README.md). Đầu mỗi kỳ, hệ thống xếp hạng các bài trong danh mục train cho từng editor. Các bài editor đã sửa kể từ đầu năm 2022 được loại khỏi danh sách. Một gợi ý được tính là trúng nếu editor có [lượt sửa hợp lệ](dataset/README.md#pipeline) trên bài đó trong kỳ.
 
 | Model | Tín hiệu dùng để xếp hạng | Tên trong runner |
 |---|---|---|
@@ -12,7 +12,7 @@ Mục tiêu của nhóm là so sánh 5 model trên dữ liệu từ [MediaWiki H
 | Linear SVM | Điểm phân loại văn bản của từng editor | `LinearSVM` |
 | LightGCN | Embedding lan truyền trên đồ thị editor–bài viết | `LightGCN` |
 
-Repo có sẵn dataset đã xử lý, pipeline, evaluator và runner. Các [model](viwiki/models/) và [module dùng chung](viwiki/shared/) mới có interface. Hàm chưa triển khai sẽ báo `NotImplementedError` kèm mã task.
+Repo có sẵn dataset đã xử lý, pipeline, evaluator và runner. Các [model](viwiki/models/) và [module dùng chung](viwiki/shared/) mới có interface. Hàm chưa triển khai báo `NotImplementedError` kèm [mã task](TASKS.md).
 
 ## Cài đặt
 
@@ -50,4 +50,4 @@ Kết quả `(6781, 48419) 267199` tương ứng với 6.781 editor, 48.419 bài
 1. Kiểm tra [dataset và giới hạn quan sát](dataset/README.md), đọc [phương pháp và giao thức đánh giá](docs/spec.md).
 2. Chọn [task](TASKS.md), triển khai theo [interface](docs/architecture.md#interface) và [review qua PR](CONTRIBUTING.md).
 3. Lập [kế hoạch thực nghiệm](docs/architecture.md#kế-hoạch-thực-nghiệm), so sánh các cấu hình trên validation. Chọn riêng cho từng model theo NDCG@10 trung bình trên các editor.
-4. Chốt cấu hình trước khi đánh giá test. Phân tích kết quả, hoàn thiện [báo cáo và demo](TASKS.md#báo-cáo-và-demo).
+4. Chốt cấu hình trước khi đánh giá test. Phân tích kết quả và [giới hạn của kỳ test](docs/spec.md#chia-tập), hoàn thiện [báo cáo và demo](TASKS.md#báo-cáo-và-demo).

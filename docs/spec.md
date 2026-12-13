@@ -1,6 +1,6 @@
 # Phương pháp và giao thức thực nghiệm
 
-Từ lịch sử chỉnh sửa, xếp hạng các bài mà editor có thể sửa lần đầu trong kỳ tiếp theo. Bài toán gợi ý việc cho editor từng được nghiên cứu trong [SuggestBot, Cosley và cộng sự (2007)](https://www.cs.cornell.edu/~danco/research/papers/suggestbot-iui07.pdf). Ở đây, lượt sửa là tín hiệu ngầm. Đánh giá offline chỉ đo khả năng dự đoán hành vi, không đo tác động của việc gửi gợi ý.
+[SuggestBot, Cosley và cộng sự (2007)](https://www.cs.cornell.edu/~danco/research/papers/suggestbot-iui07.pdf) nghiên cứu cách gợi ý bài viết cho editor Wikipedia. Trong đồ án này, nhóm dùng lượt sửa làm tín hiệu ngầm để xếp hạng các bài editor có thể sửa trong kỳ tới. Đánh giá offline đo khả năng dự đoán hành vi. Muốn đo tác động của việc gửi gợi ý cần một thiết kế thực nghiệm khác.
 
 ## Chia tập
 
@@ -16,44 +16,48 @@ Dùng chung mốc thời gian cho mọi editor để [hạn chế data leakage](
 - **Frozen** — Cả hai kỳ đều dùng lịch sử, từ vựng, đồ thị và tham số học từ train. Bài u sửa lần đầu trong validation bị loại khi chấm test nhưng không được thêm vào hồ sơ của u.
 - **Negative sampling** — Bài chưa sửa có thể là bài editor chưa thấy. SVM và BPR chỉ rút mẫu âm từ những bài editor chưa sửa trong train, kể cả bài về sau trở thành nhãn dương.
 
+**Giới hạn của kỳ test.** Dữ liệu tháng 6–11/2026 đã được dùng để đánh giá sơ bộ trước khi chốt thiết kế nghiên cứu. Kết quả đã biết có thể ảnh hưởng đến lựa chọn phương pháp. Vì vậy, điểm trên kỳ này có thể đánh giá quá cao khả năng dự đoán ở một kỳ hoàn toàn mới.
+
 ## Tham số
 
-Nhóm **cố định trước** cách chia tập, đặc trưng văn bản, cách lấy mẫu và metric. Khi lập [kế hoạch validation](../viwiki/plan.py), chọn một `seed` chung cho tất cả cấu hình. Dùng lại seed giúp tái lập lần chạy, chưa đủ để đánh giá độ ổn định của model.
-
-Dự án **kế thừa từ paper** mục tiêu xếp hạng theo cặp của BPR, phép lan truyền của LightGCN và các hệ số moment và epsilon của Adam. Cách biểu diễn văn bản, khởi tạo embedding và duyệt mẫu là quy ước triển khai của nhóm.
-
-Với **tham số cần khảo sát**, xác định trước miền giá trị và ngân sách chạy. Để đo riêng ảnh hưởng của số tầng, chẳng hạn, chỉ thay `layers` và giữ nguyên các tham số khác.
+- **Theo paper** — Dùng mục tiêu xếp hạng theo cặp của BPR, phép lan truyền của LightGCN và các giá trị $\beta_1, \beta_2, \epsilon$ được đề xuất cho Adam.
+- **Quy ước của nhóm** — Cố định cách chia tập, đặc trưng văn bản, phân phối khởi tạo, cách lấy mẫu và metric. Chọn một `seed` chung cho [kế hoạch validation](../viwiki/plan.py). Một seed giúp tái lập lần chạy nhưng chưa cho biết độ ổn định giữa các lần khởi tạo.
+- **Khảo sát trên validation** — Đăng ký trước các cấu hình và ngân sách cho từng model. Bảng dưới đây liệt kê các trường bắt buộc. Có thể giữ một tham số cố định trong cả kế hoạch để khảo sát tham số khác.
 
 | Model | Tham số trong mỗi cấu hình | Ý nghĩa |
 |---|---|---|
 | `ItemKNN`, `ContentKNN` | `n` nguyên dương, `days` nguyên không âm | Số láng giềng tối đa, chu kỳ bán rã theo ngày. Dùng 0 để bỏ trọng số thời gian |
-| `LinearSVM` | `C` dương, `neg_ratio` nguyên dương | Hệ số phạt lỗi và số mẫu âm trên mỗi mẫu dương |
+| `LinearSVM` | `C` dương, `neg_ratio` nguyên dương | Hệ số phạt lỗi và tỷ lệ lấy mẫu âm trước khi áp dụng [giới hạn số mẫu](#linear-svm) |
 | `BPR-MF`, `LightGCN` | `dim`, `epochs`, `batch_size` nguyên dương | Số chiều embedding, số lượt duyệt train và số cạnh tối đa mỗi batch |
 | `BPR-MF`, `LightGCN` | `lr` dương, `reg` không âm | Learning rate và hệ số L2 |
 | Riêng `LightGCN` | `layers` nguyên dương | Số tầng lan truyền |
 
-Chọn cấu hình riêng cho từng model theo **NDCG@10 trung bình trên validation k=3**. Chốt cấu hình trước khi chấm test k=3. Nếu kiểm tra độ nhạy ở k=5, giữ cấu hình đã chốt, dựng lại ánh xạ ID, đặc trưng và train từ đầu trên k=5. Tập editor, bài và nhãn cũng thay đổi theo k.
+Chọn cấu hình riêng cho từng model theo **NDCG@10 trung bình trên validation k=3** để ưu tiên các gợi ý trúng ở đầu danh sách. Chỉ chấm test sau khi chốt cấu hình. Không dùng điểm test để điều chỉnh model, tham số hay seed. Nếu kiểm tra độ nhạy ở k=5, giữ cấu hình đã chốt, dựng lại ánh xạ ID, đặc trưng và train từ đầu trên k=5. Tập editor, bài và nhãn cũng thay đổi theo k.
 
-Kỳ test đã xuất hiện trong khảo sát khả thi. Cần nêu giới hạn này khi báo cáo. Không dùng kết quả test để sửa model, chọn tham số hay seed.
+## Ký hiệu
+
+Trong [`TrainData`](architecture.md#traindata), R là ma trận train nhị phân của U editor và I bài. T lưu thời điểm sửa cuối trong train. Ký hiệu u là chỉ số editor, i và j là chỉ số bài. X là ma trận TF-IDF theo bài. Hai model KNN dùng H cho trọng số lịch sử và S cho độ tương tự giữa các bài.
 
 ## TF-IDF
 
-Theo [`TrainData`](architecture.md#traindata), R là ma trận train nhị phân của U editor và I bài, T lưu thời điểm sửa cuối trong train. Ký hiệu u là chỉ số editor, i và j là chỉ số bài.
+ContentKNN và Linear SVM dùng chung cách biểu diễn [TF-IDF](https://doi.org/10.1016/0306-4573%2888%2990021-0) để loại trừ chênh lệch do cách trích đặc trưng.
 
-ContentKNN và Linear SVM dùng cùng ma trận [TF-IDF](https://doi.org/10.1016/0306-4573%2888%2990021-0) X để so sánh hai cách xếp hạng trên cùng đặc trưng.
+1. Ghép `title title lead` bằng một khoảng trắng giữa các phần. Lặp tiêu đề để tăng tần suất các cụm từ nêu chủ đề bài. Do TF dùng log và vector được chuẩn hóa, trọng số cuối không tăng theo tỷ lệ cố định.
+2. Dùng [`CountVectorizer`](https://scikit-learn.org/1.8/modules/generated/sklearn.feature_extraction.text.CountVectorizer.html) với `ngram_range=(1, 2)`, `min_df=2`, `max_df=0.45`, `max_features=90000` và `dtype=np.float32`. Chuyển về chữ thường, dùng regex Unicode mặc định `(?u)\b\w\w+\b`, giữ dấu và không lọc stop word. Fit trên đúng I bài theo thứ tự `docs`.
+3. Dùng [`TfidfTransformer`](https://scikit-learn.org/1.8/modules/generated/sklearn.feature_extraction.text.TfidfTransformer.html) với `sublinear_tf=True`, `smooth_idf=True`, `norm="l2"`. Trả CSR `float32` với chỉ số cột tăng dần trong mỗi hàng.
 
-1. Ghép tiêu đề và đoạn mở đầu bằng một khoảng trắng, mỗi phần một lần. Fit trên đúng I bài theo thứ tự `docs`.
-2. Dùng `CountVectorizer` với unigram, lowercase và regex mặc định `(?u)\b\w\w+\b`. Giữ dấu tiếng Việt, không lọc stop word hay giới hạn từ vựng.
-3. Dùng [`TfidfTransformer`](https://scikit-learn.org/1.8/modules/generated/sklearn.feature_extraction.text.TfidfTransformer.html) với `sublinear_tf=True`, `smooth_idf=True`, `norm="l2"`. Trả CSR `float32`, sắp chỉ số cột trong mỗi hàng.
+Unigram giữ từng token. Bigram giữ cả cặp liền nhau như “Hà Nội” mà không cần bộ tách từ tiếng Việt. Do xử lý cả chuỗi một lần, bigram có thể đi qua ranh giới giữa các phần.
 
-Với $c_{it}>0$ lần xuất hiện của token t trong bài i và $df_t$ bài chứa t, tính
+N-gram chỉ xuất hiện trong một bài không đóng góp vào tích vô hướng giữa hai bài khác nhau. N-gram có mặt trong hơn 45% số bài làm tăng chi phí nhân ma trận thưa. Sau khi loại hai nhóm này, giữ tối đa 90.000 n-gram có tổng tần suất cao nhất để giới hạn số chiều của X và vector trọng số SVM. Cách lọc này có thể loại cả tên riêng hiếm. Bigram cũng có thể làm tăng số phần tử khác 0 và bộ nhớ cần cho X.
+
+Với $c_{it}>0$ lần xuất hiện của n-gram t trong bài i và $df_t$ bài chứa t, tính
 
 $$
 w_{it}=(1+\ln c_{it})\left(1+\ln\frac{1+I}{1+df_t}\right),
 \qquad X_i=\frac{w_i}{\lVert w_i\rVert_2}.
 $$
 
-Ô có tần suất bằng 0 và hàng rỗng giữ nguyên giá trị 0.
+Ô có tần suất bằng 0 và hàng rỗng giữ nguyên giá trị 0. Báo lỗi nếu sau khi lọc, toàn bộ từ vựng rỗng.
 
 ## ItemKNN và ContentKNN
 
@@ -64,7 +68,7 @@ Hai model dùng chung cách tính điểm, khác nhau ở vector đại diện c
 
 Mỗi hàng i của S giữ tối đa n bài khác có cosine $S_{ij}=V_i V_j^\top$ dương lớn nhất. Các ô khác bằng 0. S là CSR có hướng, hàng là bài nguồn, cột là bài đích.
 
-Dùng `sp_matmul_topn` trên V và $V^\top$ với `top_n=min(n+1, I)`, `sort=True`, `n_threads=1` để tránh dựng ma trận đặc. Bỏ đường chéo và số 0. Nếu các vector trùng nhau khiến hàng còn dư, cắt về n theo cosine giảm dần rồi chỉ số cột tăng dần trong tập vừa giữ. Giữ nguyên thứ tự bài và phiên bản thư viện để tái lập cách xử lý đồng điểm ở ngưỡng n+1.
+Dùng `sp_matmul_topn` trên hai ma trận CSR `V` và `V.T.tocsr()` với `top_n=min(n+1, I)`, `sort=True`, `n_threads=1` để tránh dựng ma trận đặc. Bỏ đường chéo và số 0. Nếu các vector trùng nhau khiến hàng còn dư, cắt về n theo cosine giảm dần rồi chỉ số cột tăng dần trong tập vừa giữ. Giữ nguyên thứ tự bài và phiên bản thư viện để tái lập cách xử lý đồng điểm ở ngưỡng lấy láng giềng.
 
 Sao chép R sang H. Khi `days=0`, giữ nguyên H. Khi `days` dương, đặt h là chu kỳ bán rã tính bằng ngày và dùng mốc $t_0=1767225600$ (01/01/2026 UTC) cho cả hai kỳ. Trên mỗi cạnh, lượt sửa cách mốc h ngày có trọng số 0,5.
 
@@ -79,16 +83,28 @@ $$
 
 Áp dụng [SVM cho phân loại văn bản, Joachims (1998)](https://www.cs.cornell.edu/~tj/publications/joachims_98a.pdf). `fit` chuẩn bị R và X. `score` train một bộ phân loại cho từng editor trong batch, không dùng trọng số thời gian.
 
-Lấy $m_+$ bài dương theo thứ tự CSR của hàng u. Với tỷ lệ âm r (`neg_ratio`), rút đều $m_-=\min(I-m_+,r m_+)$ bài không hoàn lại từ phần bù tăng dần. Tạo RNG riêng bằng `default_rng(SeedSequence([seed, int(u)]))` để thứ tự batch không ảnh hưởng mẫu. Ghép hàng dương trước, âm sau theo thứ tự rút. Báo lỗi nếu thiếu một lớp.
+Lấy $m_+$ bài dương theo thứ tự CSR của hàng u. Gọi `other` là mảng chỉ số các bài còn lại theo thứ tự tăng dần. Với $r$ là `neg_ratio`, số bài âm cần rút là
 
-Dùng [`LinearSVC`](https://scikit-learn.org/1.8/modules/generated/sklearn.svm.LinearSVC.html) với `penalty="l2"`, `loss="squared_hinge"`, `dual=True`, `fit_intercept=True`, `intercept_scaling=1`, `class_weight="balanced"` và `random_state=seed`. Hai lớp có tổng trọng số bằng nhau. Gọi $x_a$ là vector văn bản, $y_a\in\{+1,-1\}$ là nhãn, $m_{y_a}$ là số mẫu cùng lớp và $N=m_++m_-$. Tối thiểu hóa
+$$
+m_-=\min(I-m_+, \max(16, r m_+)).
+$$
+
+Nhóm đặt mức sàn 16 để tăng số ví dụ âm cho editor có ít bài dương. Nếu phần bù nhỏ hơn 16, lấy toàn bộ. Báo lỗi nếu thiếu một lớp.
+
+Tạo RNG riêng cho từng editor bằng `np.random.default_rng(np.random.SeedSequence([seed, int(u)]))` để thứ tự batch không ảnh hưởng mẫu. Rút đều bằng `rng.choice(other, size=m_minus, replace=False)`. Ghép các bài dương (nhãn 1) trước, sau đó đến các bài âm (nhãn 0) theo thứ tự rút.
+
+Dùng [`LinearSVC`](https://scikit-learn.org/1.8/modules/generated/sklearn.svm.LinearSVC.html) với `C` trong cấu hình, `penalty="l2"`, `loss="squared_hinge"`, `dual=True`, `fit_intercept=True`, `intercept_scaling=1`, `class_weight="balanced"` và `random_state=seed`. Dùng chung `tol=1e-3` và `max_iter=1500` để giới hạn chi phí giải cho từng editor. Kiểm tra cảnh báo hội tụ khi so sánh các cấu hình.
+
+Trong hàm mục tiêu, $x_a$ là vector văn bản, $y_a\in\{+1,-1\}$ lần lượt ứng với nhãn 1 và 0, $m_{y_a}$ là số mẫu cùng lớp và $N=m_++m_-$. Tối thiểu hóa
 
 $$
 \frac{\lVert w\rVert_2^2+b^2}{2}+
 C\sum_{a=1}^{N}\frac{N}{2m_{y_a}}\max(0,1-y_a(w^\top x_a+b))^2.
 $$
 
-Dùng $Xw$ để xếp hạng. Intercept b chịu phạt L2 khi train nhưng cộng cùng một giá trị vào mọi điểm của một editor.
+Hai lớp có tổng trọng số bằng nhau. Khi thay `neg_ratio`, số mẫu N có thể thay đổi, kéo theo thay đổi tổng trọng số của loss so với phần phạt L2. Cần xét cả `C` khi phân tích kết quả.
+
+Dùng `w = model.coef_[0].astype(np.float32)` và xếp hạng theo $Xw$. Intercept b chịu phạt L2 khi train nhưng cộng cùng một giá trị vào mọi điểm của một editor.
 
 ## BPR-MF và LightGCN
 
@@ -111,10 +127,12 @@ Dùng B dạng CSR, không thêm self-loop, activation hay phép biến đổi h
 
 ### Batch và negative sampling
 
-1. Tạo `default_rng(seed)`. Khởi tạo E kiểu `float32` theo [Glorot uniform](https://proceedings.mlr.press/v9/glorot10a.html) trên ma trận chung. Rút đều trong $[-a,a]$ với $a=\sqrt{6/(U+I+d)}$ để điều chỉnh biên độ theo kích thước ma trận và bắt đầu với các vector khác nhau. Dùng tiếp RNG này cho các epoch.
-2. Mỗi epoch hoán vị toàn bộ cạnh từ `R.nonzero()`. Duyệt mỗi cạnh một lần, chia theo `batch_size` và giữ batch cuối.
-3. Rút đều một bài j cho mỗi cạnh. Rút lại đồng thời các vị trí trúng $R_{uj}=1$ đến khi hết. Cho phép trùng mẫu âm giữa các bộ ba. Báo lỗi trước khi rút nếu editor đã sửa mọi bài.
+1. Tạo `rng = np.random.default_rng(seed)`. Khởi tạo `E = rng.normal(0, 0.05, (U + I, d)).astype(np.float32)`. Hai model cùng dùng phân phối chuẩn có kỳ vọng 0 và độ lệch chuẩn 0,05. Thang giá trị ban đầu của từng tọa độ độc lập với số editor và số bài.
+2. Dùng tiếp RNG này cho toàn bộ quá trình train. Mỗi epoch, lấy thứ tự cạnh bằng `rng.permutation(R.nnz)` trên các cặp từ `R.nonzero()`. Duyệt mỗi cạnh một lần, chia theo `batch_size` và giữ batch cuối.
+3. Báo lỗi trước khi rút nếu editor đã sửa mọi bài. Với b cạnh trong batch, rút đều `j = rng.integers(I, size=b)`. Rút lại đồng thời các vị trí trúng $R_{uj}=1$ đến khi hết. Cho phép trùng mẫu âm giữa các bộ ba.
 4. Sampler trả chỉ số bài cục bộ. Cộng U vào i và j đúng một lần trước khi gọi `loss_grad`.
+
+Để đo riêng ảnh hưởng của lan truyền, so sánh BPR-MF và LightGCN trên cùng tập train, cùng seed và giữ nguyên mọi tham số khác ngoài số tầng. Như vậy, hai model bắt đầu từ cùng E và nhận cùng các bộ ba theo cùng thứ tự.
 
 ### Loss và gradient
 
@@ -126,11 +144,11 @@ $$
 \left(\lVert E_u\rVert_2^2+\lVert E_{U+i}\rVert_2^2+\lVert E_{U+j}\rVert_2^2\right).
 $$
 
-Đặt $s=-\sigma(-\Delta)/b$ với $\sigma$ là sigmoid. Cộng dồn $s(y-z), sx, -sx$ vào ba hàng tương ứng của gradient theo Z. Truyền về E bằng $P^\top=P$, sau đó cộng $\lambda E_v/b$ cho **mỗi lần** nút v xuất hiện trong batch. Phần phạt L2 dùng embedding gốc.
+Đặt $s=-\sigma(-\Delta)/b$ với $\sigma$ là sigmoid. Dùng `np.add.at` để cộng dồn $s(y-z), sx, -sx$ vào ba hàng tương ứng của gradient theo Z, kể cả khi chỉ số lặp. Truyền về E bằng $P^\top=P$, sau đó cộng $\lambda E_v/b$ cho **mỗi lần** nút v xuất hiện trong batch. Phần phạt L2 dùng embedding gốc.
 
 ### Adam
 
-[Adam, Kingma và Ba (2015)](https://arxiv.org/abs/1412.6980) cập nhật toàn bộ E sau mỗi batch với learning rate $\alpha$ (`lr`). Dùng $\beta_1=0.9$, $\beta_2=0.999$, $\epsilon=10^{-8}$ theo khuyến nghị của tác giả. Khởi tạo m, v bằng 0. Với gradient g và bước t bắt đầu từ 1, tăng liên tục qua các epoch,
+[Adam, Kingma và Ba (2015)](https://arxiv.org/abs/1412.6980) cập nhật toàn bộ E sau mỗi batch với learning rate $\alpha$ (`lr`). Dùng $\beta_1=0.9$, $\beta_2=0.999$, $\epsilon=10^{-8}$ theo khuyến nghị của tác giả. Khởi tạo m, v bằng 0. Lưu gradient và hai moment cùng kiểu `float32` với E. Với gradient g và bước t bắt đầu từ 1, tăng liên tục qua các epoch,
 
 $$
 m\gets\beta_1m+(1-\beta_1)g,\qquad v\gets\beta_2v+(1-\beta_2)g^2,\qquad

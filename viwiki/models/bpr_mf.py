@@ -1,4 +1,4 @@
-"""See M3 in TASKS.md."""
+"""M3: matrix factorization with the identity map in the BPR trainer."""
 
 from typing import Self
 
@@ -8,7 +8,7 @@ from ..api import Config, TrainData
 
 
 class BPRMF:
-    emb: np.ndarray  # final Z, for evidence export
+    emb: np.ndarray  # Final Z saved in weights.npy
 
     def fit(self, data: TrainData, config: Config) -> Self:
         raise NotImplementedError("M3: BPRMF.fit")

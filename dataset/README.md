@@ -1,18 +1,20 @@
 # Dataset Wikipedia tiếng Việt
 
-Dự án dùng lại [bản dữ liệu đã xử lý](../SHA256SUMS) từ khảo sát khả thi. Sau khi [cài đặt](../README.md#cài-đặt), dùng [`load_train`](../viwiki/data.py) để lấy dữ liệu cho model. [`load_targets`](../viwiki/targets.py) dựng nhãn và mask theo [kỳ đánh giá](../docs/spec.md#chia-tập).
+Dataset gồm lịch sử chỉnh sửa (`history.npz`) và văn bản bài viết (`articles.jsonl.gz`), ghép theo ID trang. Cả hai file đã được xử lý và có [checksum](../SHA256SUMS) trong repo.
+
+Sau khi [cài đặt](../README.md#cài-đặt), dùng [`load_train`](../viwiki/data.py) để lấy dữ liệu cho model. [`load_targets`](../viwiki/targets.py) dựng nhãn và mask theo [kỳ đánh giá](../docs/spec.md#chia-tập).
 
 ## Nguồn dữ liệu
 
-- **[MediaWiki History](https://dumps.wikimedia.org/other/mediawiki_history/readme.html)** của Wikimedia Foundation. Dùng 5 file TSV nén Bzip2 cho các năm 2022–2026 từ [snapshot viwiki tháng 11/2026](https://dumps.wikimedia.org/other/mediawiki_history/2026-11/viwiki/). Đây là lịch sử dựng lại. Pipeline chia tập theo thời điểm xảy ra sự kiện.
+- **[MediaWiki History](https://dumps.wikimedia.org/other/mediawiki_history/readme.html)** của Wikimedia Foundation. Dùng 5 file TSV nén Bzip2 cho các năm 2022–2026 từ [snapshot viwiki tháng 11/2026](https://dumps.wikimedia.org/other/mediawiki_history/2026-11/viwiki/). Wikimedia dựng lại lịch sử từ dữ liệu MediaWiki. Pipeline chia tập theo thời điểm xảy ra sự kiện.
 - **[Wikipedia Monthly](https://huggingface.co/datasets/omarkamali/wikipedia-monthly/blob/155cc6a7906ee0cfa0e4f80ad5dd77630e29720c/README.md)** của Omar Kamali và Omneity Labs. Bản `20251201/vi/train` gồm 260 file Parquet, tổng cộng 883.879.968 byte. Mỗi bản ghi có ID trang, tiêu đề, văn bản và URL, không có revision ID cho từng đoạn trích.
 
-[Danh mục file](corpus-source.json), [ngày cập nhật](corpus-dates.json) và [kết quả đối chiếu](corpus-archive-evidence.json) xác nhận đường dẫn, kích thước và SHA-256 LFS khớp [cây Git ngày 03/12/2025](https://huggingface.co/datasets/omarkamali/wikipedia-monthly/tree/4448d8b62e2e1dc49143c28058bc449fb044ef94/20251201/vi/train). Bản văn bản này có trước khi kết thúc train nhưng có thể thiếu bài mới trong tháng 12.
+[Danh mục file](corpus-source.json), [ngày cập nhật](corpus-dates.json) và [kết quả đối chiếu](corpus-archive-evidence.json) xác nhận đường dẫn, kích thước và SHA-256 LFS khớp [cây Git ngày 03/12/2025](https://huggingface.co/datasets/omarkamali/wikipedia-monthly/tree/4448d8b62e2e1dc49143c28058bc449fb044ef94/20251201/vi/train). Bản văn bản có trước khi kết thúc train nên có thể thiếu bài mới trong tháng 12/2025.
 
 ## Pipeline
 
 1. [Lọc sự kiện](../scripts/history_data.py). Kiểm tra 78 cột và mã `viwiki`. Giữ `revision/create` ở namespace 0 tại thời điểm sửa, tài khoản đăng ký thường trực, ID editor, trang và revision dương. Loại tài khoản ẩn danh, tạm thời và tài khoản có dấu hiệu bot tại thời điểm sửa.
-2. Loại thao tác hoàn tác theo cờ `revision_is_identity_revert` hoặc tag `mw-undo`, `mw-rollback`, `mw-manual-revert`. Giữ lượt sửa hợp lệ về sau bị hoàn tác để tránh dùng thông tin tương lai.
+2. Loại thao tác hoàn tác theo cờ `revision_is_identity_revert` hoặc tag `mw-undo`, `mw-rollback`, `mw-manual-revert`. Vẫn giữ lượt sửa hợp lệ nếu sau đó có người hoàn tác. Việc lọc lượt sửa chỉ dựa vào thông tin tại thời điểm xảy ra sự kiện.
 3. Dừng nếu trùng revision ID. Sắp theo editor, trang, thời gian và revision ID tăng dần. Giữ lượt đầu của mỗi cặp và ghi riêng thời điểm sửa cuối trong train.
 4. [Ghép văn bản](../scripts/harvest.py). Tính 3-core trên train được 52.172 bài. Bỏ 345 bài đổi tên, bị xóa hoặc khôi phục trong tháng 12/2025 để hạn chế ghép sai phiên bản. Quét 1.296.685 bản ghi, ghép theo `page_id`.
 5. Giữ bài có tiêu đề và ít nhất 10 đơn vị tách theo khoảng trắng bằng `str.split()`. Loại bài nếu đơn vị đầu sau `casefold()` là `#redirect` hoặc `#đổi`. Lấy tối đa 240 đơn vị đầu, nối bằng một khoảng trắng. Còn 48.481 bài.
@@ -21,7 +23,7 @@ Dự án dùng lại [bản dữ liệu đã xử lý](../SHA256SUMS) từ khả
 ### Giới hạn của dataset
 
 - **k-core.** Mỗi editor và mỗi bài còn lại đều có ít nhất k tương tác phân biệt. Đổi lại, các editor ít hoạt động và bài ít người sửa dễ bị loại. Bộ văn bản đã lọc từ 3-core nên dùng k=3 làm tập chính. k=5 kiểm tra độ nhạy với ngưỡng cao hơn, đồng thời thay đổi cả editor, nhãn và ứng viên. Muốn khảo sát k thấp hơn 3 phải dựng lại danh mục văn bản.
-- **Độ dài văn bản.** Ngưỡng 10 loại đoạn quá ngắn, trần 240 giới hạn lượng văn bản mỗi bài. Hai ngưỡng là quy ước của bản dữ liệu, chưa có bằng chứng tối ưu. Có thể mất bài ngắn hợp lệ và thông tin ở cuối bài. Đơn vị đếm không tương đương từ tiếng Việt hay token của TF-IDF.
+- **Độ dài văn bản.** Ngưỡng 10 loại đoạn quá ngắn, trần 240 giới hạn lượng văn bản mỗi bài. Đây là quy ước khi trích văn bản. Cách lọc này có thể bỏ sót bài ngắn hợp lệ và thông tin ở cuối bài. Đơn vị đếm không tương đương từ tiếng Việt hay token của TF-IDF.
 - **Lookback.** “Lần đầu” tính từ 01/01/2022. Để kiểm tra ảnh hưởng của lịch sử bị cắt, [lookback-mask.npz](lookback-mask.npz) đánh dấu cặp từng xuất hiện trong [hai năm liền trước (2020–2021)](lookback-upstream.sha256) theo cùng điều kiện lọc lượt sửa. Cờ 0 không loại trừ khả năng đã sửa trước 2020. Không dùng cờ để train, sửa nhãn hay lọc ứng viên.
 
 ## Schema
@@ -36,7 +38,7 @@ Dự án dùng lại [bản dữ liệu đã xử lý](../SHA256SUMS) từ khả
 
 [articles.jsonl.gz](articles.jsonl.gz) chứa các dòng JSON UTF-8 dạng `[page_id, title, lead, url]`, sắp tăng theo ID trang. `page_id` là số nguyên, các trường còn lại là chuỗi. Dùng `data.docs[i]` để lấy bài ở cột i sau khi lọc.
 
-Trong `lookback-mask.npz`, `history_sha256` xác định bản lịch sử. Mảng `flags` kiểu `uint8` theo thứ tự `pairs`. Với mỗi cặp trùng cả `user_id` và `page_id`, bật bit giá trị 1 cho năm 2020, 2 cho năm 2021, được 3 nếu xuất hiện cả hai năm. Để kiểm chứng cờ, đối chiếu checksum hai file năm 2020 và 2021, áp dụng bước 1–2 của pipeline trong từng năm rồi ghép theo cặp ID. Không dùng trực tiếp `parse()` vì hàm này bỏ sự kiện trước 2022. Repo chưa có script riêng cho bước này.
+Trong `lookback-mask.npz`, `history_sha256` xác định bản lịch sử. Mảng `flags` kiểu `uint8` theo thứ tự `pairs`. Với mỗi cặp trùng cả `user_id` và `page_id`, bật bit giá trị 1 cho năm 2020, 2 cho năm 2021, được 3 nếu xuất hiện cả hai năm. Để kiểm chứng cờ, đối chiếu checksum hai file năm 2020 và 2021, áp dụng bước 1–2 của pipeline trong từng năm rồi ghép theo cặp ID. Không dùng trực tiếp `parse()` vì hàm này bỏ sự kiện trước 2022. Bước đối chiếu này chưa có script riêng.
 
 ## Thống kê
 
@@ -51,7 +53,7 @@ Từ 24.171.794 dòng thô, pipeline giữ 2.099.019 lượt sửa, tạo 768.46
 
 ## Dựng lại dataset
 
-Chỉ cần bước này khi kiểm chứng pipeline từ dữ liệu thô. Chạy từ gốc repo trong môi trường đã cài đặt. Hai nguồn thô chiếm khoảng 1,82 GB. Nếu snapshot không còn công khai, cần bản lưu khớp checksum.
+Chỉ cần bước này khi kiểm chứng pipeline từ dữ liệu thô. Chạy từ gốc repo trong môi trường đã cài đặt. Năm file lịch sử và 260 file văn bản chiếm khoảng 1,82 GB, chưa tính hai năm lookback. Nếu snapshot không còn công khai, cần bản lưu khớp checksum.
 
 ### Lịch sử
 

@@ -1,4 +1,4 @@
-"""See M4 in TASKS.md."""
+"""M4: prepare TF-IDF in fit and train a classifier per editor in score."""
 
 from typing import Self
 

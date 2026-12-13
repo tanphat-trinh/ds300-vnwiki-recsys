@@ -1,4 +1,4 @@
-"""See M5 in TASKS.md."""
+"""M5: mean of graph embeddings from layer zero through layer L."""
 
 from typing import Self
 
@@ -8,7 +8,7 @@ from ..api import Config, TrainData
 
 
 class LightGCN:
-    emb: np.ndarray  # final Z, for evidence export
+    emb: np.ndarray  # Final Z saved in weights.npy
 
     def fit(self, data: TrainData, config: Config) -> Self:
         raise NotImplementedError("M5: LightGCN.fit")

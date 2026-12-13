@@ -2,7 +2,7 @@
 
 ## TrainData
 
-[`load_train(k)`](../viwiki/data.py) dựng [`TrainData`](../viwiki/api.py) cho U editor và I bài. Chỉ số nội bộ bắt đầu từ 0. Mỗi k có ánh xạ riêng, khi so sánh giữa hai tập phải ghép theo ID gốc.
+[`load_train(k)`](../viwiki/data.py) dựng [`TrainData`](../viwiki/api.py) cho U editor và I bài. Chỉ số nội bộ bắt đầu từ 0. Mỗi k có ánh xạ riêng. Khi so sánh giữa hai tập, ghép theo ID gốc.
 
 | Trường | Kiểu và ý nghĩa |
 |---|---|
@@ -20,7 +20,7 @@ Mỗi class trong [`MODELS`](../viwiki/models/__init__.py) khởi tạo không c
 - `fit(self, data, config)` nhận `TrainData` và dict chứa tham số của một cấu hình cùng `seed`, trả `self`. BPR-MF và LightGCN lưu embedding cuối vào `self.emb` kiểu `float32[U+I, dim]`.
 - `score(self, user_indices)` nhận mảng một chiều gồm B chỉ số editor, trả mảng NumPy số thực hữu hạn `(B, I)`. Ví dụ, với đầu vào `[7, 2]`, ô `[0, 3]` là điểm của `users[7]` cho `items[3]`. Giữ đủ I cột, kể cả bài đã sửa.
 
-`history.npz` chứa cả ba kỳ. Để tránh leakage, `models/` và `shared/` chỉ dùng đầu vào qua interface. Không đọc file, gọi loader, truy cập mạng hoặc lấy nhãn từ evaluator, kể cả khi SVM train trong `score`.
+[`history.npz`](../dataset/README.md#schema) chứa cả ba kỳ. Loader lọc các cặp train trước khi dựng danh mục. Để tránh leakage, `models/` và `shared/` chỉ dùng đầu vào qua interface. Không đọc file, gọi loader, truy cập mạng hoặc lấy nhãn từ evaluator, kể cả khi SVM train trong `score`.
 
 Sau `fit`, [runner](../viwiki/run.py) gọi [`load_targets`](../viwiki/targets.py). `truth` chứa nhãn, `exclude` đánh dấu cặp phải loại theo [kỳ đánh giá](spec.md#chia-tập). [Evaluator](../viwiki/evaluation.py) chấm theo batch 16 editor, áp dụng mask rồi xếp hạng. Kích thước batch này độc lập với `batch_size` của BPR.
 
@@ -28,7 +28,7 @@ Sau `fit`, [runner](../viwiki/run.py) gọi [`load_targets`](../viwiki/targets.p
 
 Trước khi chạy, ghi câu hỏi, lý do chọn khoảng tham số, số cấu hình và ngân sách tính toán trong issue hoặc PR. Tạo file JSON với một `seed` nguyên từ 0 đến $2^{32}-1$ và `models`. Mỗi model có danh sách các cấu hình **tường minh** theo [schema](spec.md#tham-số). Không khai báo seed riêng cho từng cấu hình.
 
-Ví dụ `plan.json` để kiểm tra cú pháp và minh họa cách thay một biến. Các số dưới đây chỉ dùng làm ví dụ.
+Ví dụ `plan.json` để kiểm tra hai cấu hình ItemKNN chỉ khác nhau ở số láng giềng.
 
 ```json
 {
@@ -50,7 +50,7 @@ python -m viwiki.run check plan.json
 
 ## Validation và lựa chọn cấu hình
 
-Sau khi tích hợp, nhóm thống nhất một `plan.json` đủ 5 model, một commit và một thư mục output mới. Chạy từ [môi trường chuẩn](../README.md#chạy-thử).
+Sau khi tích hợp, thống nhất một `plan.json` đủ 5 model, một commit và một thư mục output mới. Mỗi cấu hình gọi `fit` riêng. Khi khảo sát `epochs`, tính ngân sách theo tổng số epoch của các lượt. Chạy từ [môi trường chuẩn](../README.md#chạy-thử).
 
 ```bash
 out=results/study
@@ -59,7 +59,7 @@ python -m viwiki.run compare --output "$out" > "$out/validation.csv"
 ```
 
 - `validate` chạy theo thứ tự từng danh sách, đánh số từ 1. Thêm `--model ItemKNN` để chỉ chạy một model. Chạy lại cùng lệnh sẽ bỏ qua các lượt đã hoàn tất và còn nguyên checksum.
-- `compare` xuất CSV các lượt validation hợp lệ, báo lượt còn thiếu qua stderr. Kiểm tra cả độ phủ, thời gian và các metric phụ. File CSV phục vụ phân tích. Runner đọc trực tiếp kết quả từng lượt khi chọn cấu hình.
+- `compare` xuất CSV các lượt validation hợp lệ, báo lượt còn thiếu qua stderr. Kiểm tra độ phủ (`n_labels / total_pairs`), thời gian và các metric phụ. File CSV phục vụ phân tích. Runner đọc trực tiếp kết quả từng lượt khi chọn cấu hình.
 - Nếu đổi kế hoạch, code trong `viwiki/`, dataset hoặc môi trường đã ghi, dùng thư mục mới. Không ghép điểm từ các phiên bản khác nhau.
 
 Sau khi review bảng validation, chạy
@@ -72,7 +72,7 @@ python -m viwiki.run select --output "$out"
 
 ## Test
 
-Chỉ chạy sau khi nhóm đã chốt lựa chọn. Runner xác minh lại cấu hình, môi trường và các file validation trước khi đọc nhãn test. Lệnh test không nhận tham số model hoặc file kế hoạch khác.
+Runner kiểm tra lựa chọn đã chốt, mã nguồn, dataset, môi trường và các file validation trước khi dựng nhãn test. Lệnh test không nhận tham số model hoặc file kế hoạch khác.
 
 ```bash
 python -m viwiki.run test --output "$out"
@@ -80,7 +80,7 @@ python -m viwiki.run test --output "$out"
 
 Nếu đã đăng ký phân tích độ nhạy, chạy thêm `python -m viwiki.run test --output "$out" --k 5`. Cả hai lượt đều train lại từ đầu trên train tương ứng. Chạy lại chỉ tiếp tục các model chưa hoàn tất.
 
-Khóa có hiệu lực trong một thư mục thực nghiệm. Dataset dùng chung vẫn chứa nhãn test. Nhóm cần lưu commit, kế hoạch và lựa chọn đã review trước khi mở test, không tạo đợt tuning mới dựa trên kết quả test.
+Khóa chỉ có hiệu lực trong thư mục thực nghiệm. Nhóm lưu mã commit, kế hoạch và lựa chọn đã review trước khi chạy test. Tuân thủ [quy tắc sử dụng kết quả test](spec.md#tham-số) cho cả các lần chạy ở thư mục khác.
 
 ## Output
 
@@ -97,4 +97,4 @@ Mỗi lượt nằm trong `validation/<model>/<số thứ tự>/` hoặc `test/k
 | `weights.npy` | Chỉ BPR-MF và LightGCN. Embedding cuối để tính lại điểm |
 | `checksums.json` | SHA-256 của các file trên |
 
-Với Linear SVM, thời gian đánh giá gồm cả thời gian train classifier trong `score`. So sánh chi phí tổng thể bằng tổng hai khoảng thời gian.
+So sánh thời gian chạy bằng `fit_seconds + evaluation_seconds`. Khoảng thứ hai gồm dựng nhãn, tính điểm, xếp hạng và tính metric. Với Linear SVM, bước tính điểm bao gồm cả train classifier. Hai khoảng này không tính thời gian nạp `TrainData` và ghi file.

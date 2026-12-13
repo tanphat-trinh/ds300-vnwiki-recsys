@@ -1,4 +1,4 @@
-"""See M1 in TASKS.md."""
+"""M1: article neighbors from shared editors."""
 
 from typing import Self
 

@@ -26,5 +26,5 @@ def train_bpr(
     reg: float,
     seed: int,
 ) -> np.ndarray:
-    """Return Z [U+I, dim] after the last optimizer step."""
+    """Use one RNG for initialization, shuffling and sampling. Return the final Z [U+I, dim]."""
     raise NotImplementedError("S4: train_bpr")

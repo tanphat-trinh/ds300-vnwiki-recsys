@@ -17,7 +17,7 @@ def test_partition_selection_matches_full_lexsort_many_random_cases(dtype, mode)
     rng = np.random.default_rng(2026)
     for n_items in (1, 2, 3, 10, 21, 100, 4225):
         raw_ids = rng.permutation(n_items).astype(np.int64) * 100003 + 7
-        raw_ids[0] = 0  # A real raw zero is eligible, with shuffled map order.
+        raw_ids[0] = 0  # Zero is a valid ID in this synthetic catalog.
         for trial in range(12):
             if mode == "continuous":
                 scores = rng.normal(size=n_items).astype(dtype)

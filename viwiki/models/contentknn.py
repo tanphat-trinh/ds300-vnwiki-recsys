@@ -1,4 +1,4 @@
-"""See M2 in TASKS.md."""
+"""M2: article neighbors from cosine similarity in TF-IDF space."""
 
 from typing import Self
 

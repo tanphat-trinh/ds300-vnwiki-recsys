@@ -10,5 +10,5 @@ def bpr_negatives(rng: np.random.Generator, users: np.ndarray, train: csr_matrix
 
 
 def svm_negatives(train: csr_matrix, user_idx: int, *, neg_ratio: int, seed: int) -> np.ndarray:
-    """Unique local negatives with a per-editor RNG."""
+    """Sample distinct unseen items per editor, up to the available complement."""
     raise NotImplementedError("S3: svm_negatives")

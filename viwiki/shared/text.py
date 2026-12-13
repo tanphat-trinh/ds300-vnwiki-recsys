@@ -6,5 +6,5 @@ from ..api import Article
 
 
 def tfidf(docs: tuple[Article, ...]) -> csr_matrix:
-    """Return sorted, L2-normalized float32 CSR in catalog order."""
+    """Fit unigrams and bigrams on the catalog. Return sorted L2-normalized float32 CSR."""
     raise NotImplementedError("S1: tfidf")

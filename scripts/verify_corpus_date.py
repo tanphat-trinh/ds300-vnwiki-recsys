@@ -1,4 +1,4 @@
-"""Prove every source blob existed before train close using Hub commit metadata."""
+"""Check the last commit date of each corpus shard against the training cutoff."""
 
 import json
 import re

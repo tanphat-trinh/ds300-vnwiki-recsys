@@ -1,4 +1,4 @@
-"""The five methods compared in the study."""
+"""Map model names in experiment plans to their classes."""
 
 from ..api import Recommender
 from .bpr_mf import BPRMF

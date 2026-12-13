@@ -1,4 +1,4 @@
-"""Only this data contract crosses the boundary into model code."""
+"""Training data and scoring interface shared by all recommenders."""
 
 from dataclasses import dataclass
 from typing import Protocol, Self

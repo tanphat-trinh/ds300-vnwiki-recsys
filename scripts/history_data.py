@@ -1,4 +1,4 @@
-"""Stream all five pinned source partitions; keep event-time attributes only."""
+"""Extract edit-time attributes and page changes from the five history partitions."""
 
 import argparse
 import bz2

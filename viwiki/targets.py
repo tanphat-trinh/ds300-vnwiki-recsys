@@ -1,4 +1,4 @@
-"""Evaluation-side projection. No held-out matrix belongs to TrainData."""
+"""Project labels and exclusions onto the training catalog for evaluation."""
 
 from dataclasses import dataclass
 from pathlib import Path
