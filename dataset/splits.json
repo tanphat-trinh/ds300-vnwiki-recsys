@@ -1,0 +1,44 @@
+{
+  "3": {
+    "counts": {
+      "users": 6781,
+      "items": 48419,
+      "train": 267199,
+      "val": 13706,
+      "test": 13157,
+      "test_editors": 588,
+      "validation_editors": 680,
+      "total_validation": 69275,
+      "total_test": 94608
+    },
+    "sha256": {
+      "users": "039929cf48c5ff00f9ee177c4e2ff2fc5879d18e91dc0e126214d154180a7438",
+      "items": "2e4cfc8f83077c5ffa88d1982808df0017ec26545feb3d864b34ce42b900570d",
+      "train": "e57d40f04bff829bf79a88551cf227d4f7f99401eaf912c083cee6b48ee8ec7a",
+      "last": "191bb51b286a0f249f9384fccb0f0c251882d73d9327ee7ac4f50229d359a024",
+      "val": "ebff25a39937d9b281a5fdb6c1ce3a9607a6a2785bb1c5c4196ac287b0acd830",
+      "test": "f787639e3254c2687235ca936b2af0ef73376c927e96e45dc66cdfaac1c40ac5"
+    }
+  },
+  "5": {
+    "counts": {
+      "users": 3319,
+      "items": 18113,
+      "train": 155837,
+      "val": 7881,
+      "test": 7140,
+      "test_editors": 399,
+      "validation_editors": 462,
+      "total_validation": 69275,
+      "total_test": 94608
+    },
+    "sha256": {
+      "users": "7b69ecc3e7306ce6fe5587e17c0defbed716ae052f4293f332fb1106f776caff",
+      "items": "88377e742b3740705e68872027ad28f8b8ff9102a120bf2fa5c71bc8ebc7fc26",
+      "train": "ffdb5893b437ffe1abfa5b18fe85a2508dea5055d5102dc8d3f85b080b661e65",
+      "last": "33882a9d66b492b7c322a16fdfded424d1b758ef5453791d93fbc844e2cb24a1",
+      "val": "b5a7b704f0fa9ff70c8c574b27d19071a870373c5f7af9f891cb4b5de91bf6b3",
+      "test": "dd490e19feb8ca74c57bca5199c80bd245689bc47ce296607f56cdd31ea5d55d"
+    }
+  }
+}
