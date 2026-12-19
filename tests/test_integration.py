@@ -25,10 +25,10 @@ def fingerprint(*arrays):
 def test_history_and_lookback_alignment():
     with np.load(DATASET / "history.npz") as archive:
         pairs, last = archive["pairs"], archive["last_train"]
-        changes = archive["december_changes"]
-    assert pairs.shape == (768461, 4) and last.shape == (len(pairs),)
-    assert changes.shape == (2527174,) and np.all(np.diff(changes) > 0)
-    assert pairs.dtype == last.dtype == changes.dtype == np.int64
+        assert set(archive.files) == {"pairs", "last_train"}
+    assert pairs.shape == (700613, 4) and last.shape == (len(pairs),)
+    assert np.array_equal(np.lexsort((pairs[:, 1], pairs[:, 0])), np.arange(len(pairs)))
+    assert pairs.dtype == last.dtype == np.int64
     first = pairs[:, 2]
     train = first < CUTOFF
     assert np.all((START <= first) & (first < END))
@@ -44,18 +44,28 @@ def test_history_and_lookback_alignment():
 
 
 def test_text_inventory_before_cutoff():
-    sources = json.loads((DATASET / "corpus-source.json").read_text())
-    dates = json.loads((DATASET / "corpus-dates.json").read_text())
-    proof = json.loads((DATASET / "corpus-archive-evidence.json").read_text())
-    assert len(dates) == len(sources) == proof["shard_count"] == 260
-    assert len({s["path"] for s in sources}) == len(sources)
-    assert sum(s["size"] for s in sources) == proof["total_bytes"]
-    assert digest(DATASET / "corpus-source.json") == proof["inventory_manifest_sha256"]
-    assert {s["path"]: s["oid"] for s in sources} == {d["path"]: d["oid"] for d in dates}
-    latest = max((d["lastCommit"]["date"], d["lastCommit"]["id"]) for d in dates)
-    assert latest == (proof["last_contributing_change_utc"], proof["snapshot_before_cutoff_commit"])
-    assert latest[0] < "2026-01-01"
-    assert proof["identical_inventory_before_cutoff"] and proof["all_local_payload_sha256_verified"]
+    shards = json.loads((DATASET / "xml.json").read_text())
+    assert len(shards) == 46 and sum(x["size"] for x in shards.values()) == 4487946767
+    assert all(len(x["sha256"]) == 64 for x in shards.values())
+    import gzip
+
+    with np.load(DATASET / "history.npz") as archive:
+        first = {r: (p, t) for u, p, t, r in archive["pairs"] if t < CUTOFF}
+    leads = []
+    for i in (0, 1):
+        with gzip.open(DATASET / f"leads-{i}.jsonl.gz") as f:
+            leads.extend(map(json.loads, f))
+    assert leads == sorted(set(leads))
+    assert all(10 <= len(s.split()) <= 240 for s in leads)
+    seen = {}
+    with gzip.open(DATASET / "revisions.jsonl.gz") as f:
+        for role, p, r, t, title, j in map(json.loads, f):
+            assert title and START <= t < CUTOFF and 0 <= j < len(leads)
+            assert seen.setdefault(r, (p, t, j)) == (p, t, j)
+            if role == "hist":
+                assert first[r] == (p, t)
+            else:
+                assert role == "cand"
 
 
 @pytest.mark.parametrize("k", [3, 5])
@@ -70,8 +80,19 @@ def test_split_fingerprints_and_masks(k):
     assert np.array_equal(r.indptr, t.indptr) and np.array_equal(r.indices, t.indices)
     assert np.diff(r.indptr).min() >= k and np.diff(r.tocsc().indptr).min() >= k
     assert np.all(np.diff(data.users) > 0) and np.all(np.diff(data.items) > 0)
-    assert [doc[0] for doc in data.docs] == data.items.tolist()
-    assert all(title and 10 <= len(lead.split()) <= 240 and url for _, title, lead, url in data.docs)
+    assert [doc[0] for doc in data.candidates] == data.items.tolist()
+    assert all(doc.url.endswith(str(doc.revision_id)) for doc in data.candidates)
+    assert len(data.historical) == r.nnz
+    assert np.array_equal([doc.page_id for doc in data.historical], data.items[r.indices])
+    assert np.all([doc.timestamp for doc in data.historical] <= t.data)
+    assert data.known.nnz == counts["known"] > r.nnz
+    assert (r.multiply(data.known) != r).nnz == 0
+    from viwiki.data import matrix
+
+    with np.load(DATASET / "history.npz") as f:
+        pairs = f["pairs"]
+        train = pairs[pairs[:, 2] < CUTOFF]
+        assert (matrix(train, data.users, data.items) != data.known).nnz == 0
     assert hashes["users"] == fingerprint(data.users) and hashes["items"] == fingerprint(data.items)
 
     val = load_targets(data)
@@ -82,6 +103,12 @@ def test_split_fingerprints_and_masks(k):
         assert target.truth.nnz == counts[phase]
         assert np.count_nonzero(np.diff(target.truth.indptr)) == counts[key]
         assert target.truth.multiply(target.exclude).nnz == 0
-    assert (val.exclude != r).nnz == (final.exclude != (r + val.truth)).nnz == 0
-    for name, mat in [("train", r), ("last", t), ("val", val.truth), ("test", final.truth)]:
+    assert (val.exclude != data.known).nnz == (final.exclude != (data.known + val.truth)).nnz == 0
+    for name, mat in [
+        ("known", data.known),
+        ("train", r),
+        ("last", t),
+        ("val", val.truth),
+        ("test", final.truth),
+    ]:
         assert hashes[name] == fingerprint(mat.indptr, mat.indices, mat.data)

@@ -9,9 +9,13 @@
 | `users`, `items` | Mảng ID gốc tăng dần, shape `(U,)` và `(I,)` |
 | `train` | R, CSR `float32[U, I]`. Mỗi cặp trong train có giá trị 1 |
 | `last` | T, CSR `int64[U, I]`. Thời điểm sửa cuối trong train, tính bằng giây Unix |
-| `docs` | Tuple gồm I bài. `docs[i]` là `(items[i], title, lead, url)` |
+| `historical` | Một Article cho mỗi phần tử trong `train.data`, cùng thứ tự CSR |
+| `candidates` | Một Article cho mỗi cột, theo thứ tự `items` |
+| `known` | K, CSR nhị phân cùng shape với R, gồm cả cặp đã sửa bị loại do thiếu historical |
 
-R và T có cùng `indptr` và `indices`. Các mảng chỉ đọc. Sao chép trước khi đổi trọng số.
+R và T có cùng `indptr` và `indices`. Các mảng chỉ đọc. Sao chép trước khi đổi trọng số. Với `a, b = train.indptr[u:u+2]`, các văn bản dương của editor u là `historical[a:b]`. Cạnh e thuộc đoạn này trỏ đến bài `candidates[train.indices[e]]`. Hai văn bản có cùng page ID nhưng có thể khác revision và tiêu đề.
+
+`Article` lưu `page_id, revision_id, timestamp, title, lead` và cung cấp thuộc tính `url` theo revision. Dùng R cho cạnh dương và đồ thị, K cho negative sampling và mask. Không lấy offset của K để truy cập historical.
 
 ## Interface
 
@@ -23,6 +27,15 @@ Mỗi class trong [`MODELS`](../viwiki/models/__init__.py) khởi tạo không c
 [`history.npz`](../dataset/README.md#schema) chứa cả ba kỳ. Loader lọc các cặp train trước khi dựng danh mục. Để tránh leakage, `models/` và `shared/` chỉ dùng đầu vào qua interface. Không đọc file, gọi loader, truy cập mạng hoặc lấy nhãn từ evaluator, kể cả khi SVM train trong `score`.
 
 Sau `fit`, [runner](../viwiki/run.py) gọi [`load_targets`](../viwiki/targets.py). `truth` chứa nhãn, `exclude` đánh dấu cặp phải loại theo [kỳ đánh giá](spec.md#chia-tập). [Evaluator](../viwiki/evaluation.py) chấm theo batch 16 editor, áp dụng mask rồi xếp hạng. Kích thước batch này độc lập với `batch_size` của BPR.
+
+### Module dùng chung
+
+| Module | Interface |
+|---|---|
+| [text](../viwiki/shared/text.py) | `tfidf(data)` trả X theo cột bài và Y theo cạnh CSR, cùng vocabulary |
+| [similarity](../viwiki/shared/similarity.py) | `neighbors(source, target, source_items, n, block_size=...)` trả CSR từ nguồn đến ứng viên. `source_items` là cột bài cần bỏ ở từng hàng nguồn. `history_weights(data, days)` trả H cùng cấu trúc với R |
+| [sampling](../viwiki/shared/sampling.py) | `bpr_negatives(rng, users, known)` và `svm_negatives(train, known, user_idx, neg_ratio=..., seed=...)` trả chỉ số bài nội bộ |
+| [bpr](../viwiki/shared/bpr.py) | `train_bpr(train, known, propagate, ...)` gọi sampler trước khi cộng offset U. `loss_grad` nhận các chỉ số nút đã cộng offset |
 
 ## Kế hoạch thực nghiệm
 

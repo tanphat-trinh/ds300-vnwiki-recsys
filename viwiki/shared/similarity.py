@@ -1,12 +1,15 @@
 """S2 – shared source-to-target graph and recency for both KNNs."""
 
+import numpy as np
 from scipy.sparse import csr_matrix
 
 from ..api import TrainData
 
 
-def neighbors(vectors: csr_matrix, n: int) -> csr_matrix:
-    """Input rows are L2-normalized. Output is [I,I], no self, at most n per row."""
+def neighbors(
+    source: csr_matrix, target: csr_matrix, source_items: np.ndarray, n: int, *, block_size: int
+) -> csr_matrix:
+    """Block cosine on normalized rows. Drop source_items per row before top-n."""
     raise NotImplementedError("S2: neighbors")
 
 

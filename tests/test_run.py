@@ -54,20 +54,26 @@ def plan():
 
 
 @pytest.fixture
-def study(tmp_path, monkeypatch):
+def study(tmp_path, monkeypatch, documents):
     # A 6-regular bipartite graph survives both cores. Editor 0 has one
     # new article per period, column 6 in validation and column 7 in test.
     pairs = [[u + 1, (u + i) % 9 + 1, START, u * 6 + i + 1] for u in range(9) for i in range(6)]
     pairs.extend([[1, 7, CUTOFF, 55], [1, 8, VALID_END, 56]])
     np.savez(tmp_path / "history.npz", pairs=pairs, last_train=[START] * 54 + [0, 0])
-    with gzip.open(tmp_path / "articles.jsonl.gz", "wt") as f:
-        for i in range(1, 10):
-            print(json.dumps([i, "title", "text", "url"]), file=f)
+    documents(pairs)
     events = []
 
     class Stub:
         def fit(self, data, config):
-            assert {f.name for f in fields(data)} == {"users", "items", "train", "last", "docs"}
+            assert {f.name for f in fields(data)} == {
+                "users",
+                "items",
+                "train",
+                "last",
+                "known",
+                "historical",
+                "candidates",
+            }
             assert isinstance(data, TrainData) and data.train.nnz == 54
             assert config["seed"] == 17
             events.append(("fit", config.copy()))

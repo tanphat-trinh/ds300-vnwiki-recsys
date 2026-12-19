@@ -2,21 +2,21 @@
 
 Dựa vào lịch sử chỉnh sửa và nội dung bài viết, có thể dự đoán một editor sẽ sửa những bài nào trong kỳ tới?
 
-Nhóm so sánh 5 model trên dữ liệu từ [MediaWiki History và Wikipedia Monthly](dataset/README.md). Đầu mỗi kỳ, hệ thống xếp hạng các bài trong danh mục train cho từng editor. Các bài editor đã sửa kể từ đầu năm 2022 được loại khỏi danh sách. Một gợi ý được tính là trúng nếu editor có [lượt sửa hợp lệ](dataset/README.md#pipeline) trên bài đó trong kỳ.
+Nhóm so sánh 5 model trên dữ liệu từ [MediaWiki History và MediaWiki Content History](dataset/README.md). Đầu mỗi kỳ, hệ thống xếp hạng các bài trong danh mục train cho từng editor. Các bài editor đã sửa kể từ đầu năm 2022 được loại khỏi danh sách. Một gợi ý được tính là trúng nếu editor có [lượt sửa hợp lệ](dataset/README.md#pipeline) trên bài đó trong kỳ.
 
 | Model | Tín hiệu dùng để xếp hạng | Tên trong runner |
 |---|---|---|
 | ItemKNN | Các bài có chung editor | `ItemKNN` |
-| ContentKNN | Cosine giữa các vector TF-IDF | `ContentKNN` |
+| ContentKNN | Cosine giữa văn bản lúc sửa và bài ở cuối train | `ContentKNN` |
 | BPR-MF | Embedding của editor và bài viết, học qua so sánh từng cặp | `BPR-MF` |
 | Linear SVM | Điểm phân loại văn bản của từng editor | `LinearSVM` |
 | LightGCN | Embedding lan truyền trên đồ thị editor–bài viết | `LightGCN` |
 
-Repo có sẵn dataset đã xử lý, pipeline, evaluator và runner. Các [model](viwiki/models/) và [module dùng chung](viwiki/shared/) mới có interface. Hàm chưa triển khai báo `NotImplementedError` kèm [mã task](TASKS.md).
+Repo có sẵn dataset đã xử lý, pipeline, negative sampling, evaluator và runner. Nhóm triển khai [năm model](viwiki/models/) cùng TF-IDF, similarity và BPR trainer theo [backlog](TASKS.md). Hàm chưa triển khai báo `NotImplementedError` kèm [mã task](TASKS.md).
 
 ## Cài đặt
 
-Dùng Linux x86_64, Bash và Python 3.12.14 như [CI](.github/workflows/ci.yml). Chạy từ thư mục gốc của repo.
+Dùng Linux x86_64, Bash, g++ để kiểm thử bộ làm sạch và Python 3.12.14 như [CI](.github/workflows/ci.yml). Chạy từ thư mục gốc của repo.
 
 ```bash
 python3.12 -m venv .venv
@@ -43,7 +43,9 @@ python -m viwiki.run --help
 python -m pytest -q tests
 ```
 
-Kết quả `(6781, 48419) 267199` tương ứng với 6.781 editor, 48.419 bài và 267.199 cặp trong train. Tên package `viwiki` là mã Wikimedia của Wikipedia tiếng Việt.
+Kết quả `(6726, 47748) 264422` tương ứng với 6.726 editor, 47.748 bài và 264.422 cặp trong train. Tên package `viwiki` là mã Wikimedia của Wikipedia tiếng Việt.
+
+Danh mục chỉ gồm bài không ghi nhận sự kiện xóa trong toàn kỳ. Đây là [điều kiện chọn mẫu hồi cứu](dataset/README.md#giới-hạn-của-dataset), kể cả khi văn bản và tương tác train đều có trước cutoff.
 
 ## Quy trình nghiên cứu
 

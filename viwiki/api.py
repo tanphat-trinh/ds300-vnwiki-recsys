@@ -1,12 +1,24 @@
 """Training data and scoring interface shared by all recommenders."""
 
 from dataclasses import dataclass
-from typing import Protocol, Self
+from typing import NamedTuple, Protocol, Self
 
 import numpy as np
 from scipy.sparse import csr_matrix
 
-Article = tuple[int, str, str, str]  # page_id, title, lead, URL
+
+class Article(NamedTuple):
+    page_id: int
+    revision_id: int
+    timestamp: int
+    title: str
+    lead: str
+
+    @property
+    def url(self) -> str:
+        return f"https://vi.wikipedia.org/w/index.php?oldid={self.revision_id}"
+
+
 Config = dict[str, int | float]
 
 
@@ -16,7 +28,9 @@ class TrainData:
     items: np.ndarray
     train: csr_matrix
     last: csr_matrix
-    docs: tuple[Article, ...]
+    known: csr_matrix
+    historical: tuple[Article, ...]
+    candidates: tuple[Article, ...]
 
 
 class Recommender(Protocol):

@@ -17,7 +17,7 @@ python -m pytest -q tests
 git diff --check
 ```
 
-[CI](.github/workflows/ci.yml) chạy trên PR và khi push lên `main`. Integration test kiểm tra checksum, cách chia tập và mask trên dataset của dự án. Test runner dùng model giả và lịch sử mô phỏng.
+[CI](.github/workflows/ci.yml) chạy trên PR và khi push lên `main`. Integration test kiểm tra checksum, cách chia tập và mask trên dataset của dự án. Khi sửa pipeline, [dựng lại dataset](dataset/README.md#dựng-lại) trong `rebuild/`, kiểm tra cả hai k và giải thích thay đổi fingerprint trước khi cập nhật checksum. Test runner dùng model giả và lịch sử mô phỏng.
 
 ## Review
 

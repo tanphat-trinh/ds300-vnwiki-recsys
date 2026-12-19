@@ -1,62 +1,34 @@
-"""Download the pinned Vietnamese December 2025 source with integrity checks."""
+"""Resume downloads of the pinned Wikimedia partitions."""
 
 import argparse
-import hashlib
 import json
 import subprocess
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from urllib.request import urlopen
+from .history_data import verify
 
-REPO = "omarkamali/wikipedia-monthly"
-REV = "155cc6a7906ee0cfa0e4f80ad5dd77630e29720c"
-PREFIX = "20251201/vi/train"
-API = f"https://huggingface.co/api/datasets/{REPO}/tree/{REV}/{PREFIX}?limit=1000"
-BASE = f"https://huggingface.co/datasets/{REPO}/resolve/{REV}/"
+HISTORY = "https://dumps.wikimedia.org/other/mediawiki_history/2026-11/viwiki/"
+XML = "https://dumps.wikimedia.org/other/mediawiki_content_history/viwiki/2026-12-01/xml/7z/"
 
 
-def download(entry, out):
-    path = out / Path(entry["path"]).name
-    if not path.exists():
-        tmp = path.with_suffix(".part")
-        subprocess.run(
-            [
-                "curl",
-                "-fsSL",
-                "--retry",
-                "5",
-                "--retry-all-errors",
-                "--max-time",
-                "180",
-                BASE + entry["path"],
-                "-o",
-                str(tmp),
-            ],
-            check=True,
-        )
-        with tmp.open("rb") as f:
-            if hashlib.file_digest(f, "sha256").hexdigest() != entry["lfs"]["oid"]:
-                raise ValueError(f"SHA-256 mismatch: {path}")
-        tmp.replace(path)
-    else:
-        with path.open("rb") as f:
-            if hashlib.file_digest(f, "sha256").hexdigest() != entry["lfs"]["oid"]:
-                raise ValueError(f"SHA-256 mismatch: {path}")
+def fetch(path, base, digest):
+    if path.exists():
+        verify(path, digest)
+        return
+    part = path.with_name(path.name + ".part")
+    subprocess.run(
+        ["curl", "-fsSL", "--retry", "4", "-C", "-", "-o", str(part), base + path.name], check=True
+    )
+    verify(part, digest)
+    part.replace(path)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("cache", type=Path)
-    args = parser.parse_args()
-    args.cache.mkdir(parents=True, exist_ok=True)
-    entries = json.load(urlopen(API, timeout=45))
-    pinned = json.loads(Path("dataset/corpus-source.json").read_text())
-
-    def inventory(rows):
-        return sorted((r["path"], r["size"], r["lfs"]["oid"]) for r in rows)
-
-    if inventory(entries) != inventory(pinned):
-        raise ValueError("Source inventory differs from the frozen manifest")
-    Path("rebuild/dataset/corpus-source.json").write_text(json.dumps(entries, indent=1))
-    with ThreadPoolExecutor(4) as pool:
-        list(pool.map(lambda e: download(e, args.cache), entries))
+    parser.add_argument("raw", type=Path)
+    raw = parser.parse_args().raw
+    raw.mkdir(parents=True, exist_ok=True)
+    for line in Path("dataset/upstream.sha256").read_text().splitlines():
+        digest, name = line.split()
+        fetch(raw / name, HISTORY, digest)
+    for name, info in json.loads(Path("dataset/xml.json").read_text()).items():
+        fetch(raw / name, XML, info["sha256"])

@@ -1,12 +1,12 @@
 # Backlog nghiên cứu
 
-Nhóm có thể triển khai song song 5 model. Mỗi task có một người phụ trách chính và một reviewer, ghi trên issue theo [quy ước đóng góp](CONTRIBUTING.md). Các ký hiệu R, T, X, H và S theo [đặc tả](docs/spec.md#ký-hiệu).
+Nhóm có thể triển khai song song 5 model. Mỗi task có một người phụ trách chính và một reviewer, ghi trên issue theo [quy ước đóng góp](CONTRIBUTING.md). Các ký hiệu R, T, K, X, Y và H theo [đặc tả](docs/spec.md#ký-hiệu).
 
 ## Dữ liệu và phương pháp
 
 | Task | Phụ thuộc | Đầu vào và tiêu chí nghiệm thu |
 |---|---|---|
-| D1. Kiểm tra dataset | — | Từ [dataset](dataset/README.md), kiểm tra checksum, mốc thời gian và số editor, bài, nhãn. Xác nhận mỗi cặp editor–bài chỉ thuộc một tập. Giải thích k-core, độ phủ và giới hạn của lookback. |
+| D1. Kiểm tra dataset | — | Từ [dataset](dataset/README.md), kiểm tra checksum, mốc thời gian và số editor, bài, nhãn. Xác nhận mỗi cặp editor–bài chỉ thuộc một tập. Đối chiếu ID, timestamp, tiêu đề, hai k-core và mask. Phân tích thiên lệch do lọc xóa toàn kỳ và giới hạn lookback. |
 | P1. Thiết kế so sánh | D1 | Đọc các paper trong [đặc tả](docs/spec.md). Với từng giả thuyết, xác định yếu tố cần thay đổi và các tham số giữ cố định. Ghi seed, ngân sách mỗi model và phạm vi phân tích trước khi chạy. |
 
 ## Triển khai
@@ -17,10 +17,10 @@ Các task S và M bắt đầu sau P1. Cột phụ thuộc ghi thêm điều ki�
 
 | Task | Phụ thuộc | Phạm vi và đầu ra | Unit test |
 |---|---|---|---|
-| S1 · [text.py](viwiki/shared/text.py) | — | `docs` → [TF-IDF](docs/spec.md#tf-idf) X | Tạo 5 bài, trong đó 2 bài có chung một bigram. Kiểm tra lặp tiêu đề, bigram, hai ngưỡng DF, hàng rỗng và thứ tự bài. Tính tay TF, IDF và chuẩn L2. |
-| S2 · [similarity.py](viwiki/shared/similarity.py) | — | Vector, n → S. R, T, `days` → [trọng số H](docs/spec.md#itemknn-và-contentknn) | So cosine với ma trận đặc. Kiểm tra vector trùng, đường chéo, giới hạn n, chu kỳ bán rã và R không bị sửa. |
-| S3 · [sampling.py](viwiki/shared/sampling.py) | — | R và RNG → chỉ số bài âm cho [SVM](docs/spec.md#linear-svm) và [BPR](docs/spec.md#batch-và-negative-sampling) | Mẫu âm nằm ngoài train của editor. Với SVM, kiểm tra mức sàn, phần bù nhỏ, mẫu không lặp và tính độc lập với thứ tự editor. Với BPR, kiểm tra editor lặp và hàng gần đầy. Cả hai phải báo lỗi khi hết mẫu âm. |
-| S4 · [bpr.py](viwiki/shared/bpr.py) | S3 | R, toán tử P và cấu hình → [loss, gradient](docs/spec.md#loss-và-gradient) và embedding Z cuối | So gradient với sai phân hữu hạn trên batch có nút lặp. Kiểm tra khởi tạo theo seed, thứ tự bộ ba, Adam qua hai epoch, batch cuối và Z sau cập nhật. |
+| S1 · [text.py](viwiki/shared/text.py) | — | Candidate và historical → [TF-IDF](docs/spec.md#tf-idf) X, Y | Tạo 5 bài, trong đó 2 bài có chung một bigram. Kiểm tra lặp tiêu đề, bigram, hai ngưỡng DF, hàng rỗng và thứ tự bài. Tính tay TF, IDF và chuẩn L2. Thêm historical không đổi vocabulary hay X. Kiểm tra thứ tự cạnh của Y. |
+| S2 · [similarity.py](viwiki/shared/similarity.py) | — | Vector nguồn, đích, cột tự loại và n → S hoặc C theo block. R, T, `days` → [trọng số H](docs/spec.md#itemknn-và-contentknn) | So cosine với ma trận đặc. Kiểm tra block cuối, nguồn và đích khác số hàng, cùng trang khác revision, vector trùng, giới hạn n, chu kỳ bán rã và R không bị sửa. |
+| S3 · [sampling.py](viwiki/shared/sampling.py) | — | Kiểm chứng sampler có sẵn với R, K và RNG → chỉ số bài âm cho [SVM](docs/spec.md#linear-svm) và [BPR](docs/spec.md#batch-và-negative-sampling) | Mẫu âm nằm ngoài K, kể cả khi K có nhiều cặp hơn R. Với SVM, kiểm tra mức sàn, phần bù nhỏ, mẫu không lặp và tính độc lập với thứ tự editor. Với BPR, kiểm tra editor lặp và hàng gần đầy. Cả hai phải báo lỗi khi hết mẫu âm. |
+| S4 · [bpr.py](viwiki/shared/bpr.py) | S3 | R, K, toán tử P và cấu hình → [loss, gradient](docs/spec.md#loss-và-gradient) và embedding Z cuối | So gradient với sai phân hữu hạn trên batch có nút lặp. Kiểm tra khởi tạo theo seed, thứ tự bộ ba, Adam qua hai epoch, batch cuối và Z sau cập nhật. |
 
 ### Model
 
@@ -29,9 +29,9 @@ Mỗi model tuân theo [`fit` và `score`](docs/architecture.md#interface). Ki�
 | Task | Phụ thuộc | Đầu vào và cách tính điểm | Nghiệm thu riêng |
 |---|---|---|---|
 | M1 · [ItemKNN](viwiki/models/itemknn.py) | S2 | R, T → [cosine theo editor](docs/spec.md#itemknn-và-contentknn) → HS | Tính tay cosine từ số editor chung và bậc của hai bài. Kiểm tra chiều nhân bằng S bất đối xứng. |
-| M2 · [ContentKNN](viwiki/models/contentknn.py) | S1, S2 | Văn bản, R, T → [cosine theo X](docs/spec.md#itemknn-và-contentknn) → HS | Tính tay điểm giữa hai bài có n-gram chung sau lọc nhưng không chung editor. |
+| M2 · [ContentKNN](viwiki/models/contentknn.py) | S1, S2 | Y, X → [cosine theo cạnh](docs/spec.md#itemknn-và-contentknn) → tổng hàng C theo trọng số H | Hai editor sửa cùng bài ở hai revision khác nhau phải dùng đúng hàng Y. So tổng có trọng số với phép tính tay. |
 | M3 · [BPR-MF](viwiki/models/bpr_mf.py) | S4 | R → [P đồng nhất](docs/spec.md#bpr-mf-và-lightgcn) → tích vô hướng | Kiểm tra offset U và tính lại điểm từ Z. |
-| M4 · [Linear SVM](viwiki/models/linear_svm.py) | S1, S3 | Văn bản, R → [classifier theo editor](docs/spec.md#linear-svm) → Xw | So với `LinearSVC` trên cùng mẫu. Kiểm tra trọng số lớp, kiểu dữ liệu của w, thứ hạng khi bỏ intercept và cảnh báo hội tụ. |
+| M4 · [Linear SVM](viwiki/models/linear_svm.py) | S1, S3 | Y dương, X âm, R và K → [classifier theo editor](docs/spec.md#linear-svm) → Xw | So với `LinearSVC` trên cùng mẫu. Chấm trên X, không dùng candidate thay cho historical dương. Kiểm tra trọng số lớp, kiểu dữ liệu của w, thứ hạng khi bỏ intercept và cảnh báo hội tụ. |
 | M5 · [LightGCN](viwiki/models/lightgcn.py) | S4 | R → [lan truyền trên đồ thị](docs/spec.md#bpr-mf-và-lightgcn) → tích vô hướng | Kiểm tra đối xứng, không có self-loop. So từng tầng với phép nhân ma trận đặc. |
 
 ## Thực nghiệm và phân tích

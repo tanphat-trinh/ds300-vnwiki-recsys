@@ -17,6 +17,7 @@ def loss_grad(
 
 def train_bpr(
     train: csr_matrix,
+    known: csr_matrix,
     propagate: Propagate,
     *,
     dim: int,

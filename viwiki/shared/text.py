@@ -1,10 +1,10 @@
-"""S1 – one document representation for ContentKNN and SVM."""
+"""S1 – fit once on candidates, transform historical documents with frozen IDF."""
 
 from scipy.sparse import csr_matrix
 
-from ..api import Article
+from ..api import TrainData
 
 
-def tfidf(docs: tuple[Article, ...]) -> csr_matrix:
-    """Fit unigrams and bigrams on the catalog. Return sorted L2-normalized float32 CSR."""
+def tfidf(data: TrainData) -> tuple[csr_matrix, csr_matrix]:
+    """Return (candidate [I,D], historical [R.nnz,D]) in item and CSR edge order."""
     raise NotImplementedError("S1: tfidf")

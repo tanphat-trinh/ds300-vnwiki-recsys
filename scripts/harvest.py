@@ -1,64 +1,99 @@
-"""Build a separate corpus from verified Parquet shards and rebuilt history."""
+"""Match exact revisions and write one shared catalog for both training cores."""
 
 import argparse
 import gzip
 import json
+import subprocess
+from collections import Counter
 from pathlib import Path
 
-import numpy as np
-import pyarrow.parquet as pq
+from viwiki.data import CUTOFF, START
+from .clean import convert
+from .history_data import verify
 
-from viwiki.data import CUTOFF, peel
+ROOT = Path("rebuild")
+MANIFEST = Path("dataset/xml.json")
 
-OUT = Path("rebuild/dataset")
+
+def extract(raw):
+    with gzip.open(ROOT / "requests.gz") as stream, (ROOT / "ids").open("w") as ids:
+        for _, p, r, *_ in map(json.loads, stream):
+            print(p, r, file=ids)
+    (ROOT / "clean").mkdir(exist_ok=True)
+    for name, info in json.loads(MANIFEST.read_text()).items():
+        path = raw / name
+        verify(path, info["sha256"])
+        if path.stat().st_size != info["size"]:
+            raise ValueError(name)
+        part = ROOT / name.replace(".xml.7z", ".data")
+        subprocess.run(["rebuild/extract", path, part], check=True)
+        convert(part)
+        part.unlink()
 
 
-def harvest(cache):
-    with np.load(OUT / "history.npz") as raw:
-        pairs, changes = raw["pairs"], raw["december_changes"]
-    train = pairs[pairs[:, 2] < CUTOFF]
-    _, pages = peel(train[:, 0], train[:, 1], 3)
-    allowed = set(pages) - set(changes)
-    docs = {}
-    scanned = 0
-    sources = json.loads((OUT / "corpus-source.json").read_text())
-    proof = json.loads((OUT / "corpus-dates.json").read_text())
-    if len(sources) != 260 or len(proof) != 260:
-        raise ValueError("Expected 260 dated shards")
-    if max(r["lastCommit"]["date"] for r in proof) >= "2026-01-01":
-        raise ValueError("Corpus includes post-cutoff data")
-    for entry in sources:
-        f = cache / Path(entry["path"]).name
-        for batch in pq.ParquetFile(f).iter_batches(batch_size=1000):
-            for row in batch.to_pylist():
-                scanned += 1
-                pid = int(row["id"])
-                if pid not in allowed:
-                    continue
-                words = (row["text"] or "").split(maxsplit=240)[:240]
-                if (
-                    len(words) < 10
-                    or not row["title"]
-                    or words[0].casefold() in ("#redirect", "#đổi")
-                ):
-                    continue
-                if pid in docs:
-                    raise ValueError(f"Duplicate page ID {pid}")
-                docs[pid] = (pid, row["title"], " ".join(words), row["url"])
-    with gzip.open("rebuild/dataset/articles.jsonl.gz", "wt", encoding="utf-8") as out:
-        for pid in sorted(docs):
-            out.write(json.dumps(docs[pid], ensure_ascii=False) + "\n")
-    print(
-        {
-            "scanned": scanned,
-            "train_core": len(pages),
-            "dec_changes": len(set(pages) & set(changes)),
-            "article_matches": len(docs),
-        }
-    )
+def match(request, xml, latest):
+    role, p, r, t, title, n, h, hidden = request
+    if not title or hidden or not START <= t < CUTOFF:
+        return "unavailable"
+    if role == "cand" and latest.get(p) != (t, r):
+        return "latest_mismatch"
+    if r not in xml:
+        return "missing_on_page"
+    page, stamp, size, digest, status, _ = xml[r]
+    if (p, t) != (page, stamp):
+        return "id_time_mismatch"
+    if status != "ok":
+        return status
+    if n is not None and n != size:
+        return "length_mismatch"
+    if h and int(h, 36) != int(digest, 16):
+        return "hash_mismatch"
+    return "ok"
+
+
+def write_gzip(path, rows):
+    with gzip.GzipFile(filename=str(path), mode="wb", mtime=0, compresslevel=6) as f:
+        for row in rows:
+            f.write((json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n").encode())
+
+
+def pack():
+    xml, latest = {}, {}
+    for name in json.loads(MANIFEST.read_text()):
+        with gzip.open(ROOT / "clean" / name.replace(".xml.7z", ".gz")) as stream:
+            for kind, p, r, t, *rest in map(json.loads, stream):
+                if kind == "P":
+                    latest[p] = max(latest.get(p, (-1, -1)), (t, r))
+                elif r in xml:
+                    raise ValueError("Duplicate XML revision")
+                else:
+                    xml[r] = (p, t, *rest)
+    accepted = []
+    counts = {"cand": Counter(), "hist": Counter()}
+    with gzip.open(ROOT / "requests.gz") as stream:
+        for row in map(json.loads, stream):
+            role, p, r, t, title = row[:5]
+            status = match(row, xml, latest)
+            counts[role][status] += 1
+            if status == "ok":
+                accepted.append((role, p, r, t, title.replace("_", " "), xml[r][-1]))
+    pages = {p for role, p, *_ in accepted if role == "cand"}
+    docs = sorted(row for row in accepted if row[1] in pages)
+    leads = sorted({row[-1] for row in docs})
+    index = {lead: i for i, lead in enumerate(leads)}
+    dest = ROOT / "dataset"
+    mid = len(leads) // 2
+    for i, chunk in enumerate([leads[:mid], leads[mid:]]):
+        write_gzip(dest / f"leads-{i}.jsonl.gz", chunk)
+    write_gzip(dest / "revisions.jsonl.gz", ([*row[:-1], index[row[-1]]] for row in docs))
+    print(counts, len(docs), len(leads))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("cache", type=Path)
-    harvest(parser.parse_args().cache)
+    parser.add_argument("raw", type=Path)
+    parser.add_argument("--pack-only", action="store_true", help="Reuse verified cleaned blocks")
+    args = parser.parse_args()
+    if not args.pack_only:
+        extract(args.raw)
+    pack()

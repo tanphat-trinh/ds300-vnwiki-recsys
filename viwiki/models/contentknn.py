@@ -1,4 +1,4 @@
-"""M2: article neighbors from cosine similarity in TF-IDF space."""
+"""M2: aggregate historical-to-candidate neighbors using CSR edge weights."""
 
 from typing import Self
 

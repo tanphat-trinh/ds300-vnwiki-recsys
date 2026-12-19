@@ -9,12 +9,12 @@ Dùng chung mốc thời gian cho mọi editor để [hạn chế data leakage](
 | Tập | Từ | Đến trước | Bài bị loại khi xếp hạng cho editor u |
 |---|---|---|---|
 | Train | 01/01/2022 | 01/01/2026 | — |
-| Validation | 01/01/2026 | 01/06/2026 | Bài u đã sửa trong train |
-| Test | 01/06/2026 | 01/12/2026 | Bài u đã sửa trong train hoặc validation |
+| Validation | 01/01/2026 | 01/06/2026 | Mọi cặp đã biết trong train |
+| Test | 01/06/2026 | 01/12/2026 | Mọi cặp đã biết trong train và bài u sửa trong validation |
 
 - **Warm** — Chỉ giữ nhãn khi cả editor và bài đều thuộc [k-core của train](../dataset/README.md#pipeline). Mỗi kỳ chỉ chấm editor có ít nhất một nhãn hợp lệ trong kỳ đó. Editor trong test có thể không có nhãn validation.
 - **Frozen** — Cả hai kỳ đều dùng lịch sử, từ vựng, đồ thị và tham số học từ train. Bài u sửa lần đầu trong validation bị loại khi chấm test nhưng không được thêm vào hồ sơ của u.
-- **Negative sampling** — Bài chưa sửa có thể là bài editor chưa thấy. SVM và BPR chỉ rút mẫu âm từ những bài editor chưa sửa trong train, kể cả bài về sau trở thành nhãn dương.
+- **Negative sampling** — Bài chưa sửa có thể là bài editor chưa thấy. SVM và BPR chỉ lấy mẫu âm ngoài `known` của editor trong train. Không dùng nhãn tương lai để loại mẫu âm. Một bài được lấy làm mẫu âm vẫn có thể trở thành nhãn dương ở kỳ sau.
 
 **Giới hạn của kỳ test.** Dữ liệu tháng 6–11/2026 đã được dùng để đánh giá sơ bộ trước khi chốt thiết kế nghiên cứu. Kết quả đã biết có thể ảnh hưởng đến lựa chọn phương pháp. Vì vậy, điểm trên kỳ này có thể đánh giá quá cao khả năng dự đoán ở một kỳ hoàn toàn mới.
 
@@ -36,19 +36,19 @@ Chọn cấu hình riêng cho từng model theo **NDCG@10 trung bình trên vali
 
 ## Ký hiệu
 
-Trong [`TrainData`](architecture.md#traindata), R là ma trận train nhị phân của U editor và I bài. T lưu thời điểm sửa cuối trong train. Ký hiệu u là chỉ số editor, i và j là chỉ số bài. X là ma trận TF-IDF theo bài. Hai model KNN dùng H cho trọng số lịch sử và S cho độ tương tự giữa các bài.
+Trong [`TrainData`](architecture.md#traindata), R là ma trận train nhị phân của U editor và I bài. T lưu thời điểm sửa cuối trong train. Ký hiệu u là chỉ số editor, i và j là chỉ số bài. K là mask đã biết, gồm cả các cặp train mất văn bản nhưng còn hai ID trong danh mục. X là TF-IDF của I candidate, Y là TF-IDF của E = nnz(R) historical theo thứ tự cạnh CSR. H lưu trọng số lịch sử.
 
 ## TF-IDF
 
 ContentKNN và Linear SVM dùng chung cách biểu diễn [TF-IDF](https://doi.org/10.1016/0306-4573%2888%2990021-0) để loại trừ chênh lệch do cách trích đặc trưng.
 
 1. Ghép `title title lead` bằng một khoảng trắng giữa các phần. Lặp tiêu đề để tăng tần suất các cụm từ nêu chủ đề bài. Do TF dùng log và vector được chuẩn hóa, trọng số cuối không tăng theo tỷ lệ cố định.
-2. Dùng [`CountVectorizer`](https://scikit-learn.org/1.8/modules/generated/sklearn.feature_extraction.text.CountVectorizer.html) với `ngram_range=(1, 2)`, `min_df=2`, `max_df=0.45`, `max_features=90000` và `dtype=np.float32`. Chuyển về chữ thường, dùng regex Unicode mặc định `(?u)\b\w\w+\b`, giữ dấu và không lọc stop word. Fit trên đúng I bài theo thứ tự `docs`.
-3. Dùng [`TfidfTransformer`](https://scikit-learn.org/1.8/modules/generated/sklearn.feature_extraction.text.TfidfTransformer.html) với `sublinear_tf=True`, `smooth_idf=True`, `norm="l2"`. Trả CSR `float32` với chỉ số cột tăng dần trong mỗi hàng.
+2. Dùng [`CountVectorizer`](https://scikit-learn.org/1.8/modules/generated/sklearn.feature_extraction.text.CountVectorizer.html) với `ngram_range=(1, 2)`, `min_df=2`, `max_df=0.45`, `max_features=90000` và `dtype=np.float32`. Chuyển về chữ thường, dùng regex Unicode mặc định `(?u)\b\w\w+\b`, giữ dấu và không lọc stop word. Fit trên đúng I bài theo thứ tự `candidates`.
+3. Dùng [`TfidfTransformer`](https://scikit-learn.org/1.8/modules/generated/sklearn.feature_extraction.text.TfidfTransformer.html) với `sublinear_tf=True`, `smooth_idf=True`, `norm="l2"`. Fit IDF trên candidate rồi dùng cả hai transformer đã fit cho historical. Mỗi bài đóng góp một lần vào DF dù có nhiều editor. Trả X và Y dạng CSR `float32` với chỉ số cột tăng dần trong mỗi hàng.
 
 Unigram giữ từng token. Bigram giữ cả cặp liền nhau như “Hà Nội” mà không cần bộ tách từ tiếng Việt. Do xử lý cả chuỗi một lần, bigram có thể đi qua ranh giới giữa các phần.
 
-N-gram chỉ xuất hiện trong một bài không đóng góp vào tích vô hướng giữa hai bài khác nhau. N-gram có mặt trong hơn 45% số bài làm tăng chi phí nhân ma trận thưa. Sau khi loại hai nhóm này, giữ tối đa 90.000 n-gram có tổng tần suất cao nhất để giới hạn số chiều của X và vector trọng số SVM. Cách lọc này có thể loại cả tên riêng hiếm. Bigram cũng có thể làm tăng số phần tử khác 0 và bộ nhớ cần cho X.
+Ngưỡng DF tính trên candidate nên có thể bỏ cụm chỉ xuất hiện ở một candidate nhưng có mặt trong nhiều historical. N-gram có mặt trong hơn 45% số bài làm tăng chi phí nhân ma trận thưa. Sau khi loại hai nhóm này, giữ tối đa 90.000 n-gram có tổng tần suất cao nhất để giới hạn số chiều của X và vector trọng số SVM. Cách lọc này có thể loại cả tên riêng hiếm. Bigram cũng có thể làm tăng số phần tử khác 0 và bộ nhớ cần cho X.
 
 Với $c_{it}>0$ lần xuất hiện của n-gram t trong bài i và $df_t$ bài chứa t, tính
 
@@ -57,36 +57,36 @@ w_{it}=(1+\ln c_{it})\left(1+\ln\frac{1+I}{1+df_t}\right),
 \qquad X_i=\frac{w_i}{\lVert w_i\rVert_2}.
 $$
 
-Ô có tần suất bằng 0 và hàng rỗng giữ nguyên giá trị 0. Báo lỗi nếu sau khi lọc, toàn bộ từ vựng rỗng.
+Với hàng e của Y, thay số lần xuất hiện bằng tần suất trong historical e, giữ I và DF của candidate. Ô có tần suất bằng 0 và hàng rỗng giữ nguyên giá trị 0. Báo lỗi nếu sau khi lọc, toàn bộ từ vựng rỗng.
 
 ## ItemKNN và ContentKNN
 
-Hai model dùng chung cách tính điểm, khác nhau ở vector đại diện cho bài viết.
+Mỗi cạnh lịch sử đóng góp một hàng tương tự đến các ứng viên.
 
 - **ItemKNN** áp dụng [item-based CF, Sarwar và cộng sự (2001)](https://files.grouplens.org/papers/www10_sarwar.pdf) trên tương tác nhị phân. Chuẩn hóa L2 từng hàng của $R^\top$ để có V. Cosine giữa hai bài bằng số editor chung chia cho $\sqrt{d_i d_j}$, với $d_i$ là số editor đã sửa bài i trong train.
-- **ContentKNN** dùng $V=X$ theo hướng [gợi ý dựa trên nội dung, Pazzani và Billsus (2007)](https://cs.fit.edu/~pkc/apweb/related/pazzani07aw.pdf).
+- **ContentKNN** dùng hàng $Y_e$ của lượt sửa làm nguồn và $X_j$ của bài ứng viên làm đích theo hướng [gợi ý dựa trên nội dung, Pazzani và Billsus (2007)](https://cs.fit.edu/~pkc/apweb/related/pazzani07aw.pdf).
 
-Mỗi hàng i của S giữ tối đa n bài khác có cosine $S_{ij}=V_i V_j^\top$ dương lớn nhất. Các ô khác bằng 0. S là CSR có hướng, hàng là bài nguồn, cột là bài đích.
+ItemKNN tính $S_{ij}=V_i V_j^\top$ với nguồn và đích đều là V. ContentKNN tính $C_{ej}=Y_e X_j^\top$. Hàng e có bài nguồn $i(e)$ tại `R.indices[e]`. Mỗi hàng giữ tối đa n cosine dương lớn nhất sau khi loại bài nguồn. S và C là CSR có hướng.
 
-Dùng `sp_matmul_topn` trên hai ma trận CSR `V` và `V.T.tocsr()` với `top_n=min(n+1, I)`, `sort=True`, `n_threads=1` để tránh dựng ma trận đặc. Bỏ đường chéo và số 0. Nếu các vector trùng nhau khiến hàng còn dư, cắt về n theo cosine giảm dần rồi chỉ số cột tăng dần trong tập vừa giữ. Giữ nguyên thứ tự bài và phiên bản thư viện để tái lập cách xử lý đồng điểm ở ngưỡng lấy láng giềng.
+Dùng `sp_matmul_topn` theo block các hàng nguồn với `target.T.tocsr()` với `top_n=min(n+1, I)`, `sort=True`, `n_threads=1` để tránh dựng ma trận đặc. Bỏ cột nguồn theo `source_items` (thứ tự cột cho ItemKNN, `R.indices` cho ContentKNN) và số 0. Không dựng ma trận đặc E × I. Nếu các vector trùng nhau khiến hàng còn dư, cắt về n theo cosine giảm dần rồi chỉ số cột tăng dần trong tập vừa giữ. Giữ nguyên thứ tự bài và phiên bản thư viện để tái lập cách xử lý đồng điểm ở ngưỡng lấy láng giềng.
 
 Sao chép R sang H. Khi `days=0`, giữ nguyên H. Khi `days` dương, đặt h là chu kỳ bán rã tính bằng ngày và dùng mốc $t_0=1767225600$ (01/01/2026 UTC) cho cả hai kỳ. Trên mỗi cạnh, lượt sửa cách mốc h ngày có trọng số 0,5.
 
 $$
 H_{ui}=2^{(T_{ui}-t_0)/(86400h)},\qquad
-f(u,j)=\sum_i H_{ui}S_{ij}.
+f_{\mathrm{item}}(u,j)=\sum_i H_{ui}S_{ij},\qquad f_{\mathrm{content}}(u,j)=\sum_{e\in R_u} H_{u,i(e)}C_{ej}.
 $$
 
-Điểm là tổng có trọng số, không chia thêm cho tổng cosine. Bài có điểm 0 vẫn là ứng viên.
+$R_u$ là đoạn chỉ số cạnh CSR của u. Điểm là tổng có trọng số, không chia thêm cho tổng cosine. Bài có điểm 0 vẫn là ứng viên.
 
 ## Linear SVM
 
-Áp dụng [SVM cho phân loại văn bản, Joachims (1998)](https://www.cs.cornell.edu/~tj/publications/joachims_98a.pdf). `fit` chuẩn bị R và X. `score` train một bộ phân loại cho từng editor trong batch, không dùng trọng số thời gian.
+Áp dụng [SVM cho phân loại văn bản, Joachims (1998)](https://www.cs.cornell.edu/~tj/publications/joachims_98a.pdf). `fit` chuẩn bị R, K, X và Y. `score` train một bộ phân loại cho từng editor trong batch, không dùng trọng số thời gian.
 
-Lấy $m_+$ bài dương theo thứ tự CSR của hàng u. Gọi `other` là mảng chỉ số các bài còn lại theo thứ tự tăng dần. Với $r$ là `neg_ratio`, số bài âm cần rút là
+Lấy $m_+$ mẫu dương từ Y theo thứ tự CSR của hàng u. Mẫu âm và bài cần chấm dùng X. Thời điểm tạo văn bản hai lớp khác nhau có thể ảnh hưởng classifier. Gọi $k_u$ là số bài đã biết theo K và `other` là các chỉ số ngoài K của u theo thứ tự tăng dần. Với $r$ là `neg_ratio`, số bài âm cần rút là
 
 $$
-m_-=\min(I-m_+, \max(16, r m_+)).
+m_-=\min(I-k_u, \max(16, r m_+)).
 $$
 
 Nhóm đặt mức sàn 16 để tăng số ví dụ âm cho editor có ít bài dương. Nếu phần bù nhỏ hơn 16, lấy toàn bộ. Báo lỗi nếu thiếu một lớp.
@@ -129,7 +129,7 @@ Dùng B dạng CSR, không thêm self-loop, activation hay phép biến đổi h
 
 1. Tạo `rng = np.random.default_rng(seed)`. Khởi tạo `E = rng.normal(0, 0.05, (U + I, d)).astype(np.float32)`. Hai model cùng dùng phân phối chuẩn có kỳ vọng 0 và độ lệch chuẩn 0,05. Thang giá trị ban đầu của từng tọa độ độc lập với số editor và số bài.
 2. Dùng tiếp RNG này cho toàn bộ quá trình train. Mỗi epoch, lấy thứ tự cạnh bằng `rng.permutation(R.nnz)` trên các cặp từ `R.nonzero()`. Duyệt mỗi cạnh một lần, chia theo `batch_size` và giữ batch cuối.
-3. Báo lỗi trước khi rút nếu editor đã sửa mọi bài. Với b cạnh trong batch, rút đều `j = rng.integers(I, size=b)`. Rút lại đồng thời các vị trí trúng $R_{uj}=1$ đến khi hết. Cho phép trùng mẫu âm giữa các bộ ba.
+3. Báo lỗi trước khi rút nếu editor đã sửa mọi bài. Với b cạnh trong batch, rút đều `j = rng.integers(I, size=b)`. Rút lại đồng thời các vị trí trúng $K_{uj}=1$ đến khi hết. Cho phép trùng mẫu âm giữa các bộ ba.
 4. Sampler trả chỉ số bài cục bộ. Cộng U vào i và j đúng một lần trước khi gọi `loss_grad`.
 
 Để đo riêng ảnh hưởng của lan truyền, so sánh BPR-MF và LightGCN trên cùng tập train, cùng seed và giữ nguyên mọi tham số khác ngoài số tầng. Như vậy, hai model bắt đầu từ cùng E và nhận cùng các bộ ba theo cùng thứ tự.
