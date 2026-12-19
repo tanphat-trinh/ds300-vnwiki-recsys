@@ -23,13 +23,13 @@ def load_targets(data: TrainData, *, final: bool = False, directory: Path = DATA
     t = pairs[:, 2]
     valid = pairs[(t >= CUTOFF) & (t < VALID_END)]
     val = matrix(valid, data.users, data.items)
-    if data.train.multiply(val).nnz:
+    if data.known.multiply(val).nnz:
         raise ValueError("Validation overlaps train")
     if not final:
-        return Targets(val, data.train, len(valid))
+        return Targets(val, data.known, len(valid))
     test = pairs[(t >= VALID_END) & (t < END)]
     truth = matrix(test, data.users, data.items)
-    exclude = data.train + val
+    exclude = data.known + val
     if exclude.multiply(truth).nnz:
         raise ValueError("Test overlaps prior history")
     return Targets(truth, exclude, len(test))

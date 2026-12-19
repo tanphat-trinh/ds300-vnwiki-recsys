@@ -1,4 +1,4 @@
-"""M4: prepare TF-IDF in fit and train a classifier per editor in score."""
+"""M4: historical positives, candidate negatives and candidate scoring."""
 
 from typing import Self
 

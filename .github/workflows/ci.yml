@@ -20,6 +20,7 @@ jobs:
           python-version: "3.12.14"
           cache: pip
       - run: sha256sum -c SHA256SUMS
+      - run: g++ -O3 -std=c++17 scripts/extract.cpp -l:libarchive.so.13 -o /tmp/extract
       - run: python -m pip install -r requirements.txt
       - run: python -m pip check
       - run: python -m viwiki.run --help

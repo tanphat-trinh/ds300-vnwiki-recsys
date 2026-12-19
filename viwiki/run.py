@@ -48,7 +48,7 @@ def context() -> dict:
         if digest(ROOT / filename) != expected:
             raise ValueError(f"Dataset checksum mismatch: {filename}")
     return {
-        "protocol": "warm-frozen-v1",
+        "protocol": "xml-warm-frozen-v2",
         "dataset": digest(manifest),
         "source": {
             str(p.relative_to(ROOT)): digest(p) for p in sorted((ROOT / "viwiki").rglob("*.py"))
