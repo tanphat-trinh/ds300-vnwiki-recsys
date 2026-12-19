@@ -1,54 +1,89 @@
-# Dataset Wikipedia tiếng Việt
+# Lịch sử chỉnh sửa Wikipedia tiếng Việt
 
-Dùng [load_train](../viwiki/data.py) để lấy dữ liệu train và [load_targets](../viwiki/targets.py) để dựng nhãn. Dataset đã xử lý có sẵn trong repo. Chỉ cần tải dump khi dựng lại dữ liệu.
+Dataset dùng để dự đoán những bài một editor sẽ sửa lần đầu trong kỳ tới. Dữ liệu gồm **700.613 cặp editor–bài** của 32.625 editor trên 309.217 bài. Mỗi cặp chỉ tính một lần, theo lượt sửa hợp lệ đầu tiên kể từ 01/01/2022.
+
+Dữ liệu đã có sẵn trong repo. Dùng [`load_train(k=3)`](../viwiki/data.py) cho thí nghiệm chính, `k=5` để kiểm tra độ nhạy và [`load_targets`](../viwiki/targets.py) để lấy nhãn theo kỳ.
+
+## Chia tập và quy mô
+
+Các mốc tính từ 00:00 UTC. Cột `pairs` đếm cặp sau lọc xóa. Hai cột cuối đếm cạnh train hoặc nhãn còn lại sau khi lọc văn bản và k-core.
+
+| Tập | Từ | Đến trước | `pairs` | 3-core | 5-core |
+|---|---|---|---:|---:|---:|
+| Train | 01/01/2022 | 01/01/2026 | 545.789 | 264.422 | 155.067 |
+| Validation | 01/01/2026 | 01/06/2026 | 65.170 | 13.836 | 7.905 |
+| Test | 01/06/2026 | 01/12/2026 | 89.654 | 13.166 | 7.099 |
+
+Train yêu cầu mỗi editor sửa ít nhất k bài và mỗi bài có ít nhất k editor. Chỉ giữ nhãn khi cả hai ID thuộc train và chỉ chấm editor có nhãn trong kỳ.
+
+| k | Editor train | Bài train | Editor validation | Editor test | Cặp chỉ trong `known` |
+|---|---:|---:|---:|---:|---:|
+| 3 | 6.726 | 47.748 | 679 | 586 | 711 |
+| 5 | 3.308 | 18.009 | 459 | 396 | 358 |
+
+`known` gồm các cạnh train và những cặp thiếu văn bản lịch sử nhưng còn cả hai ID (cột cuối). Loại mọi cặp đã biết khi lấy mẫu âm và xếp hạng. Khi [chấm test](../docs/spec.md#chia-tập), loại thêm các cặp validation mà không cập nhật hồ sơ train.
 
 ## Nguồn
 
-- [MediaWiki History 2026-11](https://dumps.wikimedia.org/other/mediawiki_history/2026-11/viwiki/) cung cấp sự kiện, ID và trạng thái trang theo thời gian. Dùng [5 file TSV](upstream.sha256) từ 2022 đến 2026.
-- [MediaWiki Content History v2 ngày 01/12/2026](https://dumps.wikimedia.org/other/mediawiki_content_history/viwiki/2026-12-01/xml/7z/) cung cấp wikitext theo revision. [Manifest](xml.json) ghi kích thước và SHA-256 của 46 file XML nén 7z.
-
-## Pipeline
-
-1. [Lọc sự kiện](../scripts/history_data.py) từ 01/01/2022 đến trước 01/12/2026 UTC. Giữ `revision/create` ở namespace 0 tại thời điểm sửa, tài khoản đăng ký thường trực, ID editor, trang và revision dương. Loại bot tại thời điểm sửa, tài khoản ẩn danh, tạm thời và các thao tác hoàn tác theo cờ `revision_is_identity_revert` hoặc tag `mw-undo`, `mw-rollback`, `mw-manual-revert`. Một lượt sửa bị người khác hoàn tác sau đó vẫn có thể hợp lệ.
-2. Loại mọi trang có `page/delete` trong toàn kỳ, kể cả trang được khôi phục. Ba sự kiện xóa thiếu ID không thể ghép theo trang. Không loại trang chỉ vì đổi tên. Từ 2.099.019 lượt sửa đủ điều kiện, bước này loại 125.791 lượt trên 40.485 trang.
-3. Sắp theo editor, trang, timestamp và revision ID tăng dần. Giữ lần đầu mỗi cặp để [chia tập](../docs/spec.md#chia-tập), đồng thời lưu thời điểm sửa cuối trong train. Tính 3-core sơ bộ trên train để giới hạn số revision cần đọc. Mọi 5-core sau lọc đều nằm trong tập này vì việc bỏ cạnh không thể làm tăng bậc.
-4. [Trích hai loại văn bản](../scripts/harvest.py) trước 01/01/2026 UTC. **Historical** dùng đúng revision và tiêu đề tại lần sửa hợp lệ đầu tiên của cặp. **Candidate** dùng revision cuối theo cặp `(timestamp, revision_id)` trên toàn lịch sử trang, kể cả lượt sửa của bot, ẩn danh và hoàn tác. Lấy tiêu đề và namespace từ sự kiện sửa hoặc đổi tên cuối trước cutoff. Chỉ nhận trang thuộc namespace 0, có tiêu đề xác định. Không dùng tiêu đề cấp page trong XML để suy ra tên lịch sử.
-5. Đối chiếu page ID, revision ID, timestamp, độ dài UTF-8 và SHA-1 khi có. Kiểm tra riêng revision cuối trong XML. Nếu thiếu, lệch trang, bị ẩn hoặc không đạt điều kiện văn bản thì bỏ cạnh với historical, bỏ bài với candidate. Không thay revision khác.
-6. [Làm sạch](../scripts/clean.py) bằng [bộ quét markup lồng nhau](../scripts/strip.cpp). Loại redirect, template, infobox, bảng, chú thích, dòng tham số sót và ngoặc rỗng. Giữ nhãn liên kết thông thường. Tách bằng `str.split()`, yêu cầu ít nhất 10 đơn vị và lấy tối đa 240 đơn vị đầu trước khi ghép tiêu đề.
-7. [Lọc lại k-core](../viwiki/data.py) cho từng k. Mỗi vòng bỏ đồng thời editor và bài có bậc dưới k cho đến khi ổn định. Chỉ giữ nhãn có cả hai ID thuộc train. Cặp train mất historical nhưng còn cả hai ID được giữ trong [known](../docs/architecture.md#traindata).
+- [MediaWiki History 2026-11](https://dumps.wikimedia.org/other/mediawiki_history/2026-11/viwiki/) gồm [5 file TSV nén Bzip2](upstream.sha256) ghi sự kiện sửa, xóa và đổi tên từ 2022 đến 2026.
+- [MediaWiki Content History v2 ngày 01/12/2026](https://dumps.wikimedia.org/other/mediawiki_content_history/viwiki/2026-12-01/xml/7z/) gồm [46 file XML nén 7z](xml.json) chứa wikitext theo phiên bản đã lưu (revision).
 
 ## Schema
 
-[history.npz](history.npz) có 700.613 cặp sau lọc xóa, gồm 545.789 train, 65.170 validation và 89.654 test trước lọc danh mục. Thời gian tính bằng giây Unix. Các file JSONL dùng UTF-8.
+[history.npz](history.npz) chứa cả ba kỳ. Hai mảng dùng chung thứ tự dòng, sắp theo editor rồi theo bài. Thời gian tính bằng giây Unix.
 
-| Dữ liệu | Nội dung |
-|---|---|
-| `pairs` | Ma trận int64 gồm editor ID, page ID, thời điểm đầu, revision ID đầu |
-| `last_train` | Mảng int64 theo thứ tự `pairs`, bằng 0 nếu cặp chưa xuất hiện trong train |
-| [revisions.jsonl.gz](revisions.jsonl.gz) | Mỗi dòng gồm vai trò (`hist` hoặc `cand`), page ID, revision ID, timestamp revision, tiêu đề theo vai trò và chỉ số lead |
-| [leads-0](leads-0.jsonl.gz), [leads-1](leads-1.jsonl.gz) | Nối theo thứ tự 0 rồi 1, đánh chỉ số từ 0. Mỗi dòng là một chuỗi JSON. 313.125 ánh xạ dùng chung 158.504 lead phân biệt trước khi lọc lại k-core |
+| Mảng | Kiểu và kích thước | Nội dung |
+|---|---|---|
+| `pairs` | `int64[700613, 4]` | `[editor_id, page_id, first_ts, revision_id]` của lượt sửa hợp lệ đầu tiên |
+| `last_train` | `int64[700613]` | Thời điểm sửa hợp lệ cuối của cặp trong train, bằng 0 nếu cặp xuất hiện sau train |
 
-Ghép historical theo revision ID đầu và kiểm tra trang cùng timestamp. Ghép candidate theo page ID. Một revision có thể dùng chung lead nhưng mang hai tiêu đề nếu bài đã đổi tên.
+Mỗi dòng trong [revisions.jsonl.gz](revisions.jsonl.gz) có dạng `[role, page_id, revision_id, timestamp, title, lead_idx]`. Hai vai trò dùng hai khóa tra cứu.
 
-## Thống kê
+| Vai trò | Khóa từ `pairs` | Nội dung | Tiêu đề |
+|---|---|---|---|
+| Historical (`hist`) | `revision_id` | Bản lưu sau lần sửa đầu của cặp trong train | Lúc sửa |
+| Candidate (`cand`) | `page_id` | Bản lưu cuối trước 01/01/2026 | Cuối train |
 
-[Số liệu và fingerprint](splits.json) sau khi lọc. Cột cuối đếm cặp chỉ dùng để loại ứng viên và mẫu âm.
+Nối [leads-0](leads-0.jsonl.gz) và [leads-1](leads-1.jsonl.gz) theo thứ tự này. Mỗi dòng là một chuỗi JSON chứa đoạn mở đầu (lead). `lead_idx` bắt đầu từ 0 và chạy liên tục qua hai file. Các file JSONL dùng UTF-8.
 
-| k | Editor | Bài | Cặp train | Validation editor / nhãn | Test editor / nhãn | Chỉ trong known |
-|---|---:|---:|---:|---:|---:|---:|
-| 3 | 6.726 | 47.748 | 264.422 | 679 / 13.836 | 586 / 13.166 | 711 |
-| 5 | 3.308 | 18.009 | 155.067 | 459 / 7.905 | 396 / 7.099 | 358 |
+Trước khi lọc lại k-core, 313.125 dòng revision (265.088 `hist`, 48.037 `cand`) dùng chung 158.504 lead. Trong [TrainData](../docs/architecture.md#traindata), historical theo thứ tự cạnh CSR, candidate theo thứ tự cột bài.
+
+### Ví dụ giả lập
+
+Ngày 01/01/2025 lúc 00:00 UTC, editor 7 sửa bài 42 lần đầu. XML của revision 901 chứa `Cầu bắc qua [[sông Lam]] và nối hai bờ của thị trấn.` Sau đó History ghi nhận một lần đổi tên. Không có revision mới trước cuối train.
+
+```text
+pairs[i]       [7, 42, 1735689600, 901]
+last_train[i]  1735689600
+
+revisions      ["hist", 42, 901, 1735689600, "Cầu Đông", 12]
+               ["cand", 42, 901, 1735689600, "Cầu Đông (Nghệ An)", 12]
+leads[12]      "Cầu bắc qua sông Lam và nối hai bờ của thị trấn."
+```
+
+Hai dòng dùng chung revision và lead. Tiêu đề candidate lấy theo tên mới.
+
+## Pipeline
+
+1. **Lượt sửa.** [history_data.py](../scripts/history_data.py) giữ `revision/create` ở namespace 0 (bài viết) tại lúc sửa, với ba ID editor, trang và revision dương. Chỉ nhận tài khoản đăng ký thường trực. Loại tài khoản ẩn danh, tạm thời và bot tại thời điểm sửa. Loại thao tác hoàn tác theo cờ `revision_is_identity_revert` hoặc tag `mw-undo`, `mw-rollback`, `mw-manual-revert`. Lượt sửa bị hoàn tác sau đó vẫn có thể hợp lệ.
+2. **Trang.** Loại mọi trang có `page/delete` trong toàn kỳ, kể cả trang đã khôi phục. Trong 2.099.019 lượt sửa hợp lệ, 125.791 lượt trên 40.485 trang bị loại. Ba sự kiện xóa thiếu ID không ghép được. Giữ bài đổi tên nếu cùng `page_id` và namespace hợp lệ.
+3. **Cặp train.** Nếu nhiều lượt sửa đầu trùng timestamp, chọn revision ID nhỏ nhất. Để giảm số revision cần đọc, tính 3-core sơ bộ bằng cách lặp việc loại đồng thời editor và bài dưới ngưỡng đến khi ổn định. Tập này bao phủ cả 5-core cuối vì bỏ cạnh không làm tăng bậc.
+4. **Revision.** [harvest.py](../scripts/harvest.py) yêu cầu khớp trang, revision và timestamp, kiểm tra độ dài UTF-8 và SHA-1 khi có. Candidate phải là bản cuối trước 01/01/2026 theo `(timestamp, revision_id)` trong cả hai nguồn, kể cả lượt sửa của bot, người ẩn danh và thao tác hoàn tác. Sự kiện sửa hoặc đổi tên cuối trong History phải xác định được tiêu đề và namespace 0. Không suy tên lịch sử từ tiêu đề cấp trang trong XML.
+5. **Lead.** [Bộ làm sạch](../scripts/clean.py) bỏ redirect, nội dung rỗng và định dạng ngoài wikitext. [Bộ quét](../scripts/strip.cpp) bỏ template, infobox, bảng, chú thích và giữ nhãn liên kết. Sau khi dọn tham số thừa và ngoặc rỗng, bỏ đoạn dưới 10 đơn vị tách theo khoảng trắng, giữ tối đa 240 đơn vị đầu để giới hạn chi phí. Không tính tiêu đề.
+6. **Danh mục.** Nếu revision thiếu, bị ẩn, sai lệch hoặc không đạt yêu cầu, bỏ cạnh với historical và bỏ bài với candidate. Không lấy bản thay thế. Tính lại từng k-core độc lập trên train rồi lọc nhãn.
 
 ## Giới hạn của dataset
 
-- **Danh mục hồi cứu.** Nghiên cứu chỉ xét các trang không ghi nhận sự kiện xóa trong toàn kỳ. Quy tắc này dùng cả sự kiện sau cutoff, gây thiên lệch về các trang tồn tại lâu. Không diễn giải kết quả như mô phỏng chính xác danh mục có thể biết ngày 01/01/2026. Dump công khai cũng có thể thiếu revision đã bị ẩn.
-- **K-core.** Ngưỡng tối thiểu giảm số lịch sử quá ngắn nhưng loại nhiều editor ít hoạt động và bài ít người sửa. k=3 là tập chính. k=5 kiểm tra độ nhạy trên tập editor, bài và nhãn khác.
-- **Nội dung.** Historical là văn bản sau khi lưu, có thể khác nội dung editor nhìn thấy trước khi sửa. Ngưỡng 10 giảm đoạn quá ngắn, trần 240 giới hạn chi phí. Lead có thể thiếu đoạn vừa sửa, mất thông tin trong template hoặc còn dấu markup. Các đơn vị này không tương đương từ tiếng Việt.
-- **Lookback.** Lần đầu chỉ tính từ năm 2022. [lookback-mask.npz](lookback-mask.npz) dùng để kiểm toán, không đưa vào model hay mask đánh giá. `history_sha256` xác định bản lịch sử. `flags` kiểu uint8 theo thứ tự `pairs`, bật bit 1 cho cặp từng xuất hiện năm 2020, bit 2 cho năm 2021. Cờ 0 không loại trừ tương tác trước đó. Để kiểm chứng, áp dụng điều kiện lọc lượt sửa ở bước 1 trong [từng năm tương ứng](lookback-upstream.sha256) rồi ghép theo cặp ID.
+- **Chọn mẫu hồi cứu.** Lọc xóa toàn kỳ dùng cả sự kiện sau train, thiên về trang tồn tại lâu. Danh mục có thể khác tập bài thực sự quan sát được ngày 01/01/2026. Dump công khai có thể thiếu revision bị ẩn.
+- **Độ phủ.** Tăng k loại thêm editor ít hoạt động và bài ít người sửa. So sánh hai k cũng thay đổi tập ứng viên và nhãn. Kỳ test đã được [khảo sát sơ bộ](../docs/spec.md#chia-tập).
+- **Văn bản.** Lead có thể thiếu đoạn vừa sửa, mất thông tin trong template hoặc còn markup. Đơn vị tách theo khoảng trắng không tương đương từ tiếng Việt.
+- **Lịch sử trước 2022.** [lookback-mask.npz](lookback-mask.npz) chỉ dùng kiểm toán. `history_sha256` xác định bản lịch sử. Mảng `flags` kiểu `uint8` cùng thứ tự với `pairs`, cộng 1 nếu gặp cặp năm 2020 và 2 nếu gặp năm 2021. Giá trị 0 không loại trừ lượt sửa trước 2020. Để kiểm chứng, áp dụng bộ lọc lượt sửa cho [từng năm](lookback-upstream.sha256) rồi ghép theo editor và trang.
 
 ## Dựng lại
 
-Chạy từ thư mục gốc trong [môi trường dự án](../README.md#cài-đặt), cần curl, g++, libarchive.so.13 và khoảng 5,43 GB cho dump nén, cộng thêm dung lượng cho file trung gian. Nếu Wikimedia không còn lưu snapshot, dùng bản lưu có cùng checksum. Không đổi ngày dump.
+Chạy `sha256sum -c SHA256SUMS` từ thư mục gốc để kiểm tra bản có sẵn. [splits.json](splits.json) lưu thống kê và fingerprint của ID, ma trận train, thời điểm, mask và nhãn theo k.
+
+Để dựng lại dữ liệu chính, cần [môi trường dự án](../README.md#cài-đặt), Bash, curl, g++, `libarchive.so.13`, khoảng 5,43 GB cho dump nén và chỗ cho file trung gian. Nếu snapshot hết hạn, dùng bản lưu cùng SHA-256. Kiểm chứng lookback riêng như trên.
 
 ```bash
 set -eu
@@ -63,7 +98,7 @@ for file in history.npz leads-{0,1}.jsonl.gz revisions.jsonl.gz splits.json; do
 done
 ```
 
-[Extractor](../scripts/extract.cpp) đọc tuần tự từng shard theo layout XML export-0.11, chỉ ghi các revision cần dùng và metadata cuối trang. Có thể thêm `--pack-only` vào lệnh harvest khi đã xác minh toàn bộ `rebuild/clean/` và không đổi nguồn, yêu cầu revision hay bộ làm sạch. Lookback là kiểm toán riêng. Khi khác phiên bản thư viện nén, đối chiếu từng mảng NPZ và nội dung giải nén trước khi kết luận dữ liệu khác.
+[Extractor](../scripts/extract.cpp) đọc tuần tự từng file XML export-0.11. Chỉ dùng `--pack-only` với `scripts.harvest` khi đã xác minh `rebuild/clean/` và giữ nguyên nguồn, danh sách revision và bộ làm sạch. Nếu `cmp` báo khác, so từng mảng NPZ và nội dung JSONL sau giải nén để loại trừ khác biệt do thư viện nén.
 
 ## Giấy phép và ghi công
 
