@@ -42,7 +42,7 @@ python -m pytest -q tests
 
 ## Triển khai model
 
-Chọn [task](TASKS.md#triển-khai), đọc [đặc tả](docs/spec.md) và [interface chung](docs/architecture.md#interface).
+Nhận [task](TASKS.md#triển-khai) trên [GitHub Issues](https://github.com/tanphat-trinh/ds300-vnwiki-recsys/issues), đọc [đặc tả](docs/spec.md) và [interface chung](docs/architecture.md#interface).
 
 | [Tên trong runner](viwiki/models/__init__.py) | Cách xếp hạng | Module dùng chung |
 |---|---|---|
