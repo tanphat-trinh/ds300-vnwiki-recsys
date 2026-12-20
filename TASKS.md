@@ -1,6 +1,6 @@
 # Phân công và tiến độ
 
-Nhóm có 5 thành viên. Mỗi người phụ trách một model và phần việc liên quan trong suốt quá trình triển khai, thực nghiệm và phân tích. Trưởng nhóm gán người phụ trách trong nhóm chat theo [quy trình làm việc](CONTRIBUTING.md).
+Nhóm có 5 thành viên. Mỗi người phụ trách một model và phần việc liên quan trong suốt quá trình triển khai, thực nghiệm và phân tích. Trưởng nhóm thống nhất phân công trong nhóm chat và gán người phụ trách (assignee) trên [GitHub Issues](https://github.com/tanphat-trinh/ds300-vnwiki-recsys/issues). Issue theo dõi tiến độ; tài liệu này quy định phạm vi và tiêu chí nghiệm thu, không cập nhật trạng thái theo từng PR.
 
 ## Nền tảng đã hoàn thành
 
@@ -12,15 +12,15 @@ Thành viên đọc phần liên quan đến nhiệm vụ của mình và [chạ
 
 ## Triển khai
 
-Cả 5 gói việc bắt đầu song song. Cột phụ thuộc chỉ xác định module cần có khi tích hợp. Trong thời gian chờ, dùng fixture hoặc mock đúng [interface](docs/architecture.md#interface).
+Cả 5 gói việc bắt đầu song song, mỗi gói có một Issue. Cột phụ thuộc chỉ xác định module cần có khi tích hợp. Trong thời gian chờ, dùng fixture hoặc mock đúng [interface](docs/architecture.md#interface).
 
 | Gói việc | Model phụ trách | Module dùng chung và công việc bổ sung | Phụ thuộc khi tích hợp |
 |---|---|---|---|
-| M1 + S2 | [ItemKNN](viwiki/models/itemknn.py) | [Similarity và trọng số thời gian](viwiki/shared/similarity.py) | S2 |
-| M2 + S1 | [ContentKNN](viwiki/models/contentknn.py) | [TF-IDF](viwiki/shared/text.py) | S1, S2 |
-| M3 + S4 | [BPR-MF](viwiki/models/bpr_mf.py) | [BPR trainer](viwiki/shared/bpr.py) | S3, S4 |
-| M4 + S3 | [Linear SVM](viwiki/models/linear_svm.py) | Kiểm chứng [sampling](viwiki/shared/sampling.py) khi tích hợp. Hỗ trợ S4 chuẩn bị test gradient. | S1, S3 |
-| M5 | [LightGCN](viwiki/models/lightgcn.py) | Kiểm chứng phép lan truyền và đo chi phí thực tế | S4 |
+| [M1 + S2 (#7)](https://github.com/tanphat-trinh/ds300-vnwiki-recsys/issues/7) | [ItemKNN](viwiki/models/itemknn.py) | [Similarity và trọng số thời gian](viwiki/shared/similarity.py) | S2 |
+| [M2 + S1 (#8)](https://github.com/tanphat-trinh/ds300-vnwiki-recsys/issues/8) | [ContentKNN](viwiki/models/contentknn.py) | [TF-IDF](viwiki/shared/text.py) | S1, S2 |
+| [M3 + S4 (#9)](https://github.com/tanphat-trinh/ds300-vnwiki-recsys/issues/9) | [BPR-MF](viwiki/models/bpr_mf.py) | [BPR trainer](viwiki/shared/bpr.py) | S3, S4 |
+| [M4 + S3 (#10)](https://github.com/tanphat-trinh/ds300-vnwiki-recsys/issues/10) | [Linear SVM](viwiki/models/linear_svm.py) | Kiểm chứng [sampling](viwiki/shared/sampling.py) khi tích hợp. Hỗ trợ S4 chuẩn bị test gradient. | S1, S3 |
+| [M5 (#11)](https://github.com/tanphat-trinh/ds300-vnwiki-recsys/issues/11) | [LightGCN](viwiki/models/lightgcn.py) | Kiểm chứng phép lan truyền và đo chi phí thực tế | S4 |
 
 Mỗi gói sở hữu các file model, module và test tương ứng. Người phụ trách S4 chịu trách nhiệm tích hợp test hỗ trợ từ M4. Mỗi module dùng chung chỉ có một người phụ trách chính. Nếu cần sửa module của gói khác, trao đổi với người phụ trách và trưởng nhóm.
 
@@ -47,11 +47,11 @@ Mọi model phải tuân theo `fit` và `score` trong [interface](docs/architect
 | M4 | So với LinearSVC trên cùng mẫu. Dùng Y cho mẫu dương, X cho mẫu âm và scoring. Kiểm tra số mẫu, trọng số lớp, kiểu vector w, thứ hạng khi bỏ intercept và cảnh báo hội tụ. |
 | M5 | Đồ thị đối xứng, không self-loop. So từng tầng và trung bình các tầng với phép nhân đặc. Kiểm tra điểm cuối và gradient qua phép lan truyền. |
 
-**Hoàn thành gói việc** khi code và test đạt tiêu chí tương ứng, module thật được tích hợp và PR được trưởng nhóm duyệt sau khi CI thành công. Có thể mở PR module và PR model riêng hoặc ghép cùng một PR nếu không gây cản trở người phụ thuộc. Không đặt ngưỡng Recall/NDCG tối thiểu làm điều kiện nghiệm thu code.
+**Hoàn thành gói việc** khi code và test đạt tiêu chí tương ứng, module thật được tích hợp và PR được trưởng nhóm duyệt sau khi CI thành công. Có thể mở PR module và PR model riêng hoặc ghép cùng một PR nếu không gây cản trở người phụ thuộc. PR từng phần tham chiếu Issue; chỉ PR hoàn tất gói việc mới đóng Issue theo [quy trình](CONTRIBUTING.md#nội-dung-pr). Không đặt ngưỡng Recall/NDCG tối thiểu làm điều kiện nghiệm thu code.
 
 ## Thực nghiệm và phân tích
 
-Theo [kế hoạch đã chốt](docs/architecture.md#kế-hoạch-thực-nghiệm). Mỗi người phụ trách phân tích model của mình. Trưởng nhóm điều phối đợt chạy chính trên cùng phiên bản code, dataset và môi trường.
+Theo [kế hoạch đã chốt](docs/architecture.md#kế-hoạch-thực-nghiệm). Mỗi người tiếp tục phụ trách thực nghiệm và phân tích model của mình sau khi Issue triển khai đóng. Trưởng nhóm mở Issue bổ sung cho đợt thực nghiệm hoặc phần việc chung khi phân công. Trưởng nhóm điều phối đợt chạy chính trên cùng phiên bản code, dataset và môi trường.
 
 | Task | Đầu ra và tiêu chí nghiệm thu |
 |---|---|
