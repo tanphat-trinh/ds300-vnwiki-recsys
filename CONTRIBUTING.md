@@ -2,15 +2,15 @@
 
 ## Phối hợp
 
-- Nhận việc trong nhóm chat theo [TASKS.md](TASKS.md). Thống nhất người phụ trách, phạm vi file và đầu ra của từng gói việc. Không cần mở GitHub Issue.
+- Nhận việc theo [TASKS.md](TASKS.md#triển-khai). Trưởng nhóm thống nhất phân công trong nhóm chat và gán assignee trên [GitHub Issues](https://github.com/tanphat-trinh/ds300-vnwiki-recsys/issues). Mỗi Issue theo dõi một gói việc; cập nhật trở ngại, dependency và tiến độ ở đó khi cần.
 - Các thành viên triển khai song song. Mỗi module dùng chung có một người phụ trách chính. Dùng fixture hoặc mock khi dependency chưa hoàn thành, rồi kiểm tra lại với module thật.
 - Sửa các file thuộc nhiệm vụ và test tương ứng. Khi cần thay đổi phần của người khác, interface, dataset hoặc giao thức, trao đổi trước với người phụ trách và trưởng nhóm. Thành viên có thể trao đổi và góp ý kỹ thuật. Chỉ trưởng nhóm `@tanphat-trinh` quyết định nghiệm thu PR và merge.
 
 ## Làm việc trên GitHub
 
-1. Lấy bản `main` mới nhất và tạo branch cho task (ví dụ `feat/itemknn-similarity`). Kiểm tra `git status` trước khi sửa.
+1. Đọc Issue đã được giao, lấy bản `main` mới nhất và tạo branch cho task (ví dụ `feat/m1-itemknn`). Kiểm tra `git status` trước khi sửa.
 2. Triển khai và kiểm thử phần việc. Commit thay đổi có liên quan, không ghi đè công việc của người khác.
-3. Push branch lên GitHub, mở PR về `main`. Gắn liên kết PR phụ thuộc nếu có. Khi `main` được cập nhật, đồng bộ branch và kiểm thử lại.
+3. Push branch lên GitHub, mở PR về `main` và tham chiếu Issue theo mục dưới. Gắn liên kết PR phụ thuộc nếu có. Khi `main` được cập nhật, đồng bộ branch và kiểm thử lại.
 4. Trưởng nhóm review theo tiêu chí nghiệm thu, yêu cầu chỉnh sửa nếu cần và merge sau khi CI đạt.
 
 Hai [ruleset của repo](https://github.com/tanphat-trinh/ds300-vnwiki-recsys/rules) áp dụng trên nhánh `main`. Không push trực tiếp, force push, xóa `main` hoặc tự merge PR. GitHub yêu cầu PR cập nhật với `main`, vượt qua check `protocol` và chỉ cho Admin merge.
@@ -30,11 +30,15 @@ git diff --check
 
 ## Nội dung PR
 
-- **Phạm vi** — Mã task, file thay đổi và dependency liên quan.
+- **Phạm vi** — Mã task, Issue, file thay đổi và dependency liên quan.
 - **Thiết kế** — Cách triển khai, căn cứ đặc tả, các sai khác cần review nếu có.
 - **Kiểm thử** — Lệnh chạy, kết quả, trường hợp biên và phần chưa kiểm chứng.
 
-Trưởng nhóm kiểm tra kết quả và góp ý trực tiếp trên PR. Cập nhật cùng branch khi sửa theo góp ý. Chỉ đánh dấu task hoàn thành trong nhóm chat sau khi PR được merge và phần tích hợp của task đã đạt.
+Trưởng nhóm kiểm tra kết quả và góp ý trực tiếp trên PR. Cập nhật cùng branch khi sửa theo góp ý.
+
+- PR từng phần ghi `Refs #7` (thay bằng số Issue tương ứng). Issue vẫn mở nếu chưa đạt toàn bộ tiêu chí.
+- PR hoàn tất gói việc ghi `Closes #7` trong mô tả để GitHub tự đóng Issue khi merge vào `main`. Chỉ dùng sau khi các dependency thật đã được tích hợp và kiểm thử.
+- Trưởng nhóm xác nhận hoàn thành, đóng thủ công nếu không có PR cuối phù hợp và mở lại nếu phát hiện lỗi chưa nghiệm thu. Không cần cập nhật trạng thái trong `TASKS.md`.
 
 ## Quản lý thực nghiệm
 
