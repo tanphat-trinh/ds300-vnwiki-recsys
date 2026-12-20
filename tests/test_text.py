@@ -1,0 +1,62 @@
+from dataclasses import replace
+
+import numpy as np
+import pytest
+from scipy.sparse import csr_matrix
+
+from viwiki.api import Article, TrainData
+from viwiki.shared.text import tfidf
+
+
+def sample(history):
+    # "chung" occurs in 4/7 documents, "đỏ" in 3/7 and "sen" in 2/7.
+    candidates = tuple(
+        Article(i, 100 + i, 10, title, lead)
+        for i, (title, lead) in enumerate([
+            ("Sen", "đỏ hiếm chung"), ("SEN", "đỏ riêng chung"),
+            ("", "đỏ khác chung"), ("", "chung"), ("", ""), ("", "lá"), ("", "hoa"),
+        ])
+    )
+    users = np.arange(len(history))
+    train = csr_matrix((np.ones(len(users), np.float32), (users, users * 0)), shape=(len(users), 7))
+    revisions = tuple(Article(0, i, 1, "", lead) for i, lead in enumerate(history))
+    return TrainData(users, np.arange(7), train, train, train, revisions, candidates)
+
+
+def test_tfidf_by_hand_and_frozen_vocabulary():
+    data = sample(["đỏ", "sen", "hiếm", ""])
+    x, y = tfidf(data)
+    for matrix in (x, y):
+        assert isinstance(matrix, csr_matrix)
+        assert matrix.dtype == np.float32
+        assert matrix.has_sorted_indices
+    # Lexicographic order: sen, sen sen, sen đỏ, đỏ.
+    rare, red = 1 + np.log(8 / 3), 1 + np.log(8 / 4)
+    row = np.array([(1 + np.log(2)) * rare, rare, rare, red])
+    expected = np.zeros((7, 4))
+    expected[:2] = row / np.linalg.norm(row)
+    expected[2, 3] = 1
+    np.testing.assert_allclose(x.toarray(), expected, rtol=1e-6)
+    np.testing.assert_array_equal(y.toarray(), [
+        [0, 0, 0, 1], [1, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0],
+    ])
+    extra_x, extra_y = tfidf(sample(["đỏ", "sen", "hiếm", "", "hiếm", "sen đỏ"]))
+    np.testing.assert_array_equal(extra_x.toarray(), x.toarray())
+    np.testing.assert_array_equal(extra_y[:4].toarray(), y.toarray())
+    mixed = np.array([rare, 0, rare, red])
+    np.testing.assert_allclose(extra_y.toarray()[-1], mixed / np.linalg.norm(mixed), rtol=1e-6)
+
+
+def test_no_history_and_empty_vocabulary():
+    data = sample([])
+    x, y = tfidf(data)
+    assert y.shape == (0, x.shape[1])
+    with pytest.raises(ValueError, match="empty vocabulary"):
+        tfidf(replace(data, candidates=tuple(a._replace(title="", lead="") for a in data.candidates)))
+
+
+def test_edge_order_across_history_blocks():
+    data = sample(["sen"] * 8192 + ["đỏ"])
+    _, y = tfidf(data)
+    assert y.shape == (8193, 4)
+    np.testing.assert_array_equal(y[-2:].toarray(), [[1, 0, 0, 0], [0, 0, 0, 1]])
