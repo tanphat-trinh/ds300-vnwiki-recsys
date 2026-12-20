@@ -4,7 +4,13 @@
 
 Bài toán xuất phát từ nhu cầu [gợi ý bài cho editor Wikipedia](https://www.cs.cornell.edu/~danco/research/papers/suggestbot-iui07.pdf). Đánh giá offline đo khả năng dự đoán lượt sửa. Muốn biết việc gửi gợi ý có làm tăng đóng góp hay không cần một thí nghiệm riêng.
 
-**Năm cách dự đoán.** [ItemKNN và ContentKNN](#itemknn-và-contentknn) tìm bài gần với từng bài đã sửa, lần lượt dựa trên editor chung và nội dung. [Linear SVM](#linear-svm) học cách phân biệt văn bản riêng cho mỗi editor. [BPR-MF và LightGCN](#bpr-mf-và-lightgcn) học thứ tự ưu tiên từ tương tác, trong đó LightGCN còn truyền thông tin qua đồ thị.
+| Câu hỏi | Phương pháp |
+|---|---|
+| Những bài nào có chung người sửa với bài đã biết? | [ItemKNN](#itemknn-và-contentknn) tìm láng giềng theo editor chung. |
+| Bài nào có nội dung giống các bài editor đã sửa? | [ContentKNN](#itemknn-và-contentknn) so sánh văn bản bằng [TF-IDF](#tf-idf). |
+| Những từ và cụm từ nào giúp phân biệt bài editor đã sửa với bài chưa quan sát? | [Linear SVM](#linear-svm) học một bộ phân loại cho mỗi editor. |
+| Có thể học trực tiếp cách ưu tiên bài đã sửa hơn bài chưa quan sát? | [BPR-MF](#bpr-mf-và-lightgcn) học vector của editor và bài từ các cặp so sánh. |
+| Truyền thêm thông tin qua các liên kết editor–bài có ích không? | [LightGCN](#bpr-mf-và-lightgcn) lan truyền vector trên đồ thị trước khi tính điểm. |
 
 Các công thức dưới đây là quy ước để triển khai. [Bảng tham số](#tham-số) giải thích các mức cần thử. [Kế hoạch thực nghiệm](architecture.md#kế-hoạch-thực-nghiệm) quy định thứ tự chạy, cách chọn và các đối chứng tách riêng.
 
@@ -233,5 +239,5 @@ Khi phân tích SVM, báo cả số mẫu thực lấy. Dù hai lớp cân bằn
 ### Điều kiện so sánh
 
 - **Chọn cấu hình.** Chạy một vòng theo danh sách đã duyệt. Hòa chính xác thì ưu tiên thứ tự trong kế hoạch. Nếu điểm vẫn tăng ở 90 epoch, ghi nhận chưa xác định được điểm dừng. Kết luận giới hạn trong các cấu hình đã thử. Không dùng test để chỉnh thiết kế, epoch, tham số hoặc seed.
-- **Giải thích cơ chế.** So `days` ở cùng `n` trong một KNN. Để đo riêng lan truyền, ghép BPR-MF và LightGCN ở cùng dòng 1–7, kiểm tra cùng khởi tạo và chuỗi bộ ba. Cùng seed chưa đủ nếu đổi `dim` vì số lần rút ngẫu nhiên lúc khởi tạo thay đổi. So hai cấu hình thắng riêng chỉ cho biết hiệu quả của hai hệ thống đã chọn.
+- **Giải thích cơ chế.** So `days` ở cùng `n` trong một KNN. Để đo riêng lan truyền, ghép BPR-MF và LightGCN theo cùng [số cấu hình](architecture.md#tạo-kế-hoạch-chính) (`candidate` từ 1 đến 7), kiểm tra cùng khởi tạo và chuỗi bộ ba. Cùng seed chưa đủ nếu đổi `dim` vì số lần rút ngẫu nhiên lúc khởi tạo thay đổi. So hai cấu hình thắng riêng chỉ cho biết hiệu quả của hai hệ thống đã chọn.
 - **Đọc kết quả.** Ghép theo editor trong cùng kỳ và cùng k. Báo bốn metric, độ phủ và chi phí. Validation và test khác cả độ dài kỳ, mask và tập editor. Nếu đánh giá thêm 5-core, giữ cấu hình đã khóa và học lại từ đầu. Thay k cũng thay danh mục, editor và nhãn, nên không thể quy toàn bộ chênh lệch cho mật độ dữ liệu.
