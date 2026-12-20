@@ -7,7 +7,7 @@ import torch
 from scipy.sparse import csr_matrix
 from torch.nn import functional as F
 
-from viwiki.shared.sampling import bpr_negatives
+from .sampling import bpr_negatives
 
 Propagate = Callable[[torch.Tensor], torch.Tensor]
 

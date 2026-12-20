@@ -142,17 +142,19 @@ def test_train_bpr_one_batch_matches_first_adam_step():
 
     delta = np.sum(initial[u] * (initial[i] - initial[j]), axis=1)
     s = -1.0 / (1.0 + np.exp(delta)) / batch
-    grad = np.zeros_like(initial, dtype=np.float64)
+    grad = np.zeros_like(initial, dtype=np.float32)
     for k in range(batch):
         grad[i[k]] += s[k] * initial[u[k]]
         grad[j[k]] -= s[k] * initial[u[k]]
         grad[u[k]] += s[k] * (initial[i[k]] - initial[j[k]])
-    counts = np.zeros(U + I)
+    counts = np.zeros(U + I, dtype=np.float32)
     for rows in (u, i, j):
-        np.add.at(counts, rows, 1.0)
-    grad += reg * counts[:, None] * initial / batch
+        np.add.at(counts, rows, np.float32(1.0))
+    grad += np.float32(reg) * counts[:, None] * initial / np.float32(batch)
 
-    expected = initial - lr * grad / (np.abs(grad) + 1e-8)
+    expected = initial - np.float32(lr) * grad / (
+        np.abs(grad) + np.float32(1e-8)
+    )
 
     z = bpr.train_bpr(
         train,
