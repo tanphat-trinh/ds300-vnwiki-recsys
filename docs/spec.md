@@ -146,7 +146,7 @@ $$
 
 ## BPR-MF và LightGCN
 
-[BPR, Rendle và cộng sự (2009)](https://arxiv.org/abs/1205.2618) học để điểm bài đã sửa $i$ cao hơn bài chưa quan sát $j$ của cùng editor $u$. Hai model dùng chung loss, sampler và optimizer. Khác biệt nằm ở cách tạo embedding để tính điểm.
+[BPR, Rendle và cộng sự (2009)](https://arxiv.org/abs/1205.2618) học để điểm bài đã sửa $i$ cao hơn bài chưa quan sát $j$ của cùng editor $u$. Hai model dùng chung loss, sampler và optimizer. Khác biệt nằm ở cách tạo embedding để tính điểm. Nhóm tự triển khai công thức điểm, phép lan truyền và loss; dùng [PyTorch autograd](https://docs.pytorch.org/docs/stable/notes/autograd.html) để tính gradient và [Adam](https://docs.pytorch.org/docs/stable/generated/torch.optim.Adam.html) để cập nhật tham số, như hướng triển khai trong [mã LightGCN của tác giả](https://github.com/gusye1234/LightGCN-PyTorch). Cách này giảm code bộ giải và nguy cơ sai đạo hàm khi ghép nhiều tầng, không thay đổi hàm mục tiêu.
 
 Gọi $E\in\mathbb R^{(U+I)\times d}$ là bảng embedding gốc, $d$ là `dim`. Hàng $u$ ứng với editor, hàng $U+i$ ứng với bài. Đặt $Z=P(E)$ và $f(u,i)=Z_u^\top Z_{U+i}$. **BPR-MF** dùng $P(E)=E$, tương ứng với 0 tầng lan truyền.
 
@@ -171,7 +171,7 @@ LearnBPR gốc lấy mẫu có hoàn lại từ tập bộ ba và cập nhật b
 1. Tạo `rng = np.random.default_rng(seed)`. Khởi tạo `E = rng.normal(0, 0.05, (U + I, d)).astype(np.float32)`. Độ lệch chuẩn 0,05 là quy ước chung để hai model khởi đầu cùng thang giá trị. Với hai vector độc lập trước lan truyền, độ lệch chuẩn của tích vô hướng là $\sqrt{d}\cdot 0.05^2$, bằng 0,02 ở 64 chiều. Điểm ban đầu gần 0 nên đạo hàm loss xếp hạng chưa bão hòa. Paper LightGCN dùng Xavier, còn [mã PyTorch của tác giả](https://github.com/gusye1234/LightGCN-PyTorch/blob/master/code/model.py#L103-L110) dùng độ lệch chuẩn 0,1.
 2. Dùng tiếp RNG đó cho mọi epoch. Lấy `u, i = R.nonzero()`, xáo trộn vị trí bằng `rng.permutation(R.nnz)` rồi chia theo `batch_size`. Giữ cả batch cuối.
 3. [Sampler](../viwiki/shared/sampling.py) rút đều một $j$ ngoài $K_u$ cho từng cạnh. Rút lại đồng thời các vị trí trúng mask đến khi hết. Cho phép lặp giữa các bộ ba. Báo lỗi nếu editor đã biết mọi bài.
-4. Cộng $U$ vào chỉ số bài dương và âm đúng một lần trước khi gọi `loss_grad`.
+4. Cộng $U$ vào chỉ số bài dương và âm đúng một lần trước khi gọi `batch_loss`.
 
 Editor có nhiều cạnh đóng góp nhiều bộ ba hơn trong một epoch. Khi đánh giá, mỗi editor có cùng trọng số. Tối ưu loss theo cặp cũng không trực tiếp tối ưu vị trí trúng trong top 10.
 
@@ -185,15 +185,15 @@ $$
 \frac{\lambda}{2}\left(\lVert E_u\rVert_2^2+\lVert E_{U+i}\rVert_2^2+\lVert E_{U+j}\rVert_2^2\right)\right].
 $$
 
-Tính phần xếp hạng bằng `np.logaddexp(0, -delta)`. Công thức (15) của LightGCN viết L2 trên toàn bộ $E$. Ở đây dùng cách tính trong [`bpr_loss` của LightGCN-PyTorch](https://github.com/gusye1234/LightGCN-PyTorch/blob/master/code/model.py#L191-L204) trên **embedding gốc theo từng lần xuất hiện** trong batch. Thay bằng weight decay toàn bảng sẽ đổi mức phạt theo nút.
+Tính phần xếp hạng bằng `torch.nn.functional.softplus(-delta)`. Công thức (15) của LightGCN viết L2 trên toàn bộ $E$. Ở đây dùng cách tính trong [`bpr_loss` của LightGCN-PyTorch](https://github.com/gusye1234/LightGCN-PyTorch/blob/master/code/model.py#L191-L204) trên **embedding gốc theo từng lần xuất hiện** trong batch. Thay bằng weight decay toàn bảng sẽ đổi mức phạt theo nút.
 
-1. Khởi tạo $G_Z=0$. Với mỗi bộ ba, đạo hàm theo $\Delta$ là $s=-\sigma(-\Delta)/b$, với $\sigma$ là sigmoid (`scipy.special.expit`). Dùng `np.add.at` cộng $s(y-z)$, $sx$, $-sx$ lần lượt vào các hàng $u,U+i,U+j$ của $G_Z$.
-2. Vì $P$ là đa thức của ma trận đối xứng $B$ hoặc là phép đồng nhất, $P^\top=P$. Dùng lại `propagate` để truyền gradient về $E$.
-3. Với $a_v$ là số lần nút $v$ xuất hiện trong batch, gradient cuối là $g_v=[P(G_Z)]_v+\lambda a_v E_v/b$. Cả hai phần đều phải tính đủ chỉ số lặp.
+**Gradient tự động.** Embedding gốc là một tensor dense có `requires_grad=True`. Chỉ dùng phép toán PyTorch từ $E$ đến loss; gọi `loss.backward()` sau khi xóa gradient batch trước. Các nút lặp phải được tính theo từng lần xuất hiện, không lấy tập ID phân biệt. Đồ thị $B$ cố định và không học tham số.
+
+Để kiểm chứng gradient trên fixture, đặt $s=-\sigma(-\Delta)/b$ cho từng bộ ba. Cộng $s(y-z)$, $sx$, $-sx$ vào các hàng $u,U+i,U+j$ của $G_Z$. Vì $P^\top=P$, gradient cuối theo $E$ là $g_v=[P(G_Z)]_v+\lambda a_v E_v/b$, với $a_v$ là số lần nút $v$ xuất hiện trong batch. Dùng công thức này hoặc sai phân hữu hạn làm oracle kiểm thử, không triển khai backward riêng.
 
 ### Adam
 
-Dùng [Adam, Kingma và Ba (2015), thuật toán 1](https://arxiv.org/abs/1412.6980) với $\beta_1=0.9$, $\beta_2=0.999$, $\epsilon=10^{-8}$ và learning rate $\alpha$ từ `lr`. Khởi tạo hai moment $m,v$ bằng 0. Lưu $E,g,m,v$ dạng `float32`. Bước $t$ bắt đầu từ 1, tăng sau mỗi batch và không đặt lại khi sang epoch mới.
+Dùng `torch.optim.Adam([ego], lr=lr, betas=(0.9, 0.999), eps=1e-8, weight_decay=0, foreach=False, fused=False)` trên tensor dense `float32`. `weight_decay=0` vì L2 đã có trong loss. Khởi tạo optimizer một lần mỗi lượt; mỗi batch gọi `zero_grad(set_to_none=True)`, tính loss, `backward()` và `step()` theo thứ tự. Công thức [Adam, Kingma và Ba (2015), thuật toán 1](https://arxiv.org/abs/1412.6980) bên dưới dùng để hiểu và kiểm chứng optimizer; PyTorch quản lý moment và bước $t$.
 
 $$
 m\gets\beta_1m+(1-\beta_1)g,\qquad
@@ -204,7 +204,7 @@ $$
 E\gets E-\alpha\frac{m/(1-\beta_1^t)}{\sqrt{v/(1-\beta_2^t)}+\epsilon}.
 $$
 
-Cập nhật **toàn bộ** $E$ theo từng phần tử. Hàng có gradient bằng 0 vẫn có thể thay đổi do moment từ bước trước. Chạy đủ `epochs`, tính lại $Z$ sau cập nhật cuối để chấm điểm.
+Cập nhật **toàn bộ** $E$ theo từng phần tử. Hàng có gradient bằng 0 vẫn có thể thay đổi do moment từ bước trước. Chạy đủ `epochs`, tính lại $Z$ sau cập nhật cuối trong `torch.no_grad()` để chấm điểm. Không dùng `SparseAdam`. Môi trường tham chiếu chạy CPU; các lượt chính dùng cùng phiên bản, thiết bị và số luồng. Chưa giả định chạy nhanh hơn hoặc cho điểm tốt hơn bộ giải tự viết.
 
 ## Tham số
 
