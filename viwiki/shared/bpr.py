@@ -5,6 +5,7 @@ from collections.abc import Callable
 import numpy as np
 import torch
 from scipy.sparse import csr_matrix
+from torch.nn import functional as F
 
 Propagate = Callable[[torch.Tensor], torch.Tensor]
 
@@ -18,7 +19,15 @@ def batch_loss(
     reg: float,
 ) -> torch.Tensor:
     """i and j include +U. Return a scalar loss connected to ego by autograd."""
-    raise NotImplementedError("S4: batch_loss")
+    z = propagate(ego)
+    delta = (z[u] * (z[i] - z[j])).sum(dim=1)
+    batch_size = u.shape[0]
+    l2 = (
+        ego[u].square().sum()
+        + ego[i].square().sum()
+        + ego[j].square().sum()
+    )
+    return F.softplus(-delta).mean() + reg * l2 / (2 * batch_size)
 
 
 def train_bpr(
