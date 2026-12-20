@@ -2,13 +2,22 @@
 
 ## Phối hợp
 
-- Nhận [task](TASKS.md) trên issue, ghi phạm vi và dependency. Mỗi module dùng chung có một người phụ trách. Thành viên triển khai các model dùng module đó review interface và test.
-- Mỗi PR tập trung vào một task, mở từ branch riêng về `main`. Liên kết các PR phụ thuộc. Dùng fixture hoặc mock trong test khi cần làm song song.
-- Thay đổi interface, dataset hoặc giao thức cần thảo luận trước với các bên sử dụng. Không gộp các thay đổi này vào PR triển khai riêng một model.
+- Nhận việc trong nhóm chat theo [TASKS.md](TASKS.md). Thống nhất người phụ trách, phạm vi file và đầu ra của từng gói việc. Không cần mở GitHub Issue.
+- Các thành viên triển khai song song. Mỗi module dùng chung có một người phụ trách chính. Dùng fixture hoặc mock khi dependency chưa hoàn thành, rồi kiểm tra lại với module thật.
+- Sửa các file thuộc nhiệm vụ và test tương ứng. Khi cần thay đổi phần của người khác, interface, dataset hoặc giao thức, trao đổi trước với người phụ trách và trưởng nhóm. Thành viên có thể trao đổi và góp ý kỹ thuật. Chỉ trưởng nhóm `@tanphat-trinh` quyết định nghiệm thu PR và merge.
+
+## Làm việc trên GitHub
+
+1. Lấy bản `main` mới nhất và tạo branch cho task (ví dụ `feat/itemknn-similarity`). Kiểm tra `git status` trước khi sửa.
+2. Triển khai và kiểm thử phần việc. Commit thay đổi có liên quan, không ghi đè công việc của người khác.
+3. Push branch lên GitHub, mở PR về `main`. Gắn liên kết PR phụ thuộc nếu có. Khi `main` được cập nhật, đồng bộ branch và kiểm thử lại.
+4. Trưởng nhóm review theo tiêu chí nghiệm thu, yêu cầu chỉnh sửa nếu cần và merge sau khi CI đạt.
+
+Hai [ruleset của repo](https://github.com/tanphat-trinh/ds300-vnwiki-recsys/rules) áp dụng trên nhánh `main`. Không push trực tiếp, force push, xóa `main` hoặc tự merge PR. GitHub yêu cầu PR cập nhật với `main`, vượt qua check `protocol` và chỉ cho Admin merge.
 
 ## Kiểm tra trước PR
 
-Dùng [môi trường của dự án](README.md#chạy-thử). Đặt tên file test theo module, ví dụ `tests/test_sampling.py`. Ưu tiên ví dụ nhỏ tính được bằng tay. Khi sửa lỗi, thêm test tái hiện lỗi.
+Dùng [môi trường của dự án](README.md#chạy-thử). Ưu tiên test nhỏ có thể tính tay và đặt tên theo module, ví dụ `tests/test_itemknn.py`. Khi sửa lỗi, thêm test tái hiện.
 
 ```bash
 python -m pip check
@@ -17,14 +26,18 @@ python -m pytest -q tests
 git diff --check
 ```
 
-[CI](.github/workflows/ci.yml) chạy trên PR và khi push lên `main`. Integration test kiểm tra checksum, cách chia tập và mask trên dataset của dự án. Khi sửa pipeline, [dựng lại dataset](dataset/README.md#dựng-lại) trong `rebuild/`, kiểm tra cả hai k và giải thích thay đổi fingerprint trước khi cập nhật checksum. Test runner dùng model giả và lịch sử mô phỏng.
+[CI](.github/workflows/ci.yml) chạy các kiểm tra nền tảng và test trên PR. Nếu chưa có dependency để thử toàn bộ model hoặc không thể kiểm tra một phần ở máy local, ghi rõ giới hạn trong PR. CI chạy thành công không thay thế việc kiểm chứng công thức, thứ tự ID và kết quả tích hợp.
 
-## Review
+## Nội dung PR
 
-Trong mô tả PR, ghi task, thay đổi chính, cách chạy lại và kết quả kiểm tra. Với model, nêu công thức, chi tiết khác paper và cách kiểm tra data leakage. Reviewer kiểm tra thứ tự ID, tính đúng của phép tính, trường hợp biên và tính lặp lại. Chờ CI và review trước khi merge.
+- **Phạm vi** — Mã task, file thay đổi và dependency liên quan.
+- **Thiết kế** — Cách triển khai, căn cứ đặc tả, các sai khác cần review nếu có.
+- **Kiểm thử** — Lệnh chạy, kết quả, trường hợp biên và phần chưa kiểm chứng.
+
+Trưởng nhóm kiểm tra kết quả và góp ý trực tiếp trên PR. Cập nhật cùng branch khi sửa theo góp ý. Chỉ đánh dấu task hoàn thành trong nhóm chat sau khi PR được merge và phần tích hợp của task đã đạt.
 
 ## Quản lý thực nghiệm
 
-- Có thể chạy thử validation cho từng model. Dùng thư mục riêng, tách khỏi [đợt thực nghiệm chung](docs/architecture.md#validation-và-lựa-chọn-cấu-hình).
-- Review file kế hoạch trước đợt chạy chung. Lưu output và checksum ở nơi nhóm có quyền truy cập. Ghi commit, lệnh chạy, cấu hình và vị trí lưu trong issue thực nghiệm.
-- Không commit output, dữ liệu thô, token hay lịch sử cá nhân. Chỉ chia sẻ số liệu tổng hợp và ví dụ đã ẩn danh.
+- Thực nghiệm thử dùng thư mục output riêng. Đợt chạy chung dùng [kế hoạch đã duyệt](docs/architecture.md#kế-hoạch-thực-nghiệm) trên cùng commit, dataset và môi trường, do trưởng nhóm điều phối.
+- Lưu plan, commit, lệnh, cấu hình, môi trường và output kèm checksum để nhóm đối chiếu. Nếu chạy tiếp hoặc chuyển máy, tuân thủ kiểm tra context của runner. Không trộn kết quả từ các đợt khác nhau. Chỉ người được giao thực hiện bước khóa cấu hình và chạy test.
+- Không commit output thực nghiệm, dữ liệu thô, credential hoặc lịch sử cá nhân. Chia sẻ số liệu tổng hợp, ví dụ đã ẩn danh và đường dẫn lưu kết quả qua nhóm chat.
