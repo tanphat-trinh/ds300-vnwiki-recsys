@@ -60,3 +60,16 @@ def test_edge_order_across_history_blocks():
     _, y = tfidf(data)
     assert y.shape == (8193, 4)
     np.testing.assert_array_equal(y[-2:].toarray(), [[1, 0, 0, 0], [0, 0, 0, 1]])
+
+
+def test_df_cutoff_includes_exactly_45_percent():
+    # Keep "sen" (9/20), drop "đỏ" (10/20) and the singleton "lá".
+    leads = ["sen"] * 9 + ["đỏ"] * 10 + ["lá"]
+    candidates = tuple(Article(i, 100 + i, 10, "", lead) for i, lead in enumerate(leads))
+    train = csr_matrix(([1.0], ([0], [0])), shape=(1, 20), dtype=np.float32)
+    data = TrainData(np.arange(1), np.arange(20), train, train, train,
+                     (Article(0, 1, 1, "", "đỏ lá"),), candidates)
+    x, y = tfidf(data)
+    assert x.shape == (20, 1)
+    np.testing.assert_array_equal(x.toarray().ravel(), np.arange(20) < 9)
+    assert y.shape == (1, 1) and y.nnz == 0
