@@ -2,7 +2,8 @@
 
 Mỗi model trả điểm cho toàn bộ danh mục. [Evaluator](../viwiki/evaluation.py) loại bài đã sửa, xếp hạng và tính metric. Cách [tách tính điểm khỏi xếp hạng](https://github.com/lenskit/lkpy/blob/main/docs/guide/pipeline.rst) giúp cả năm model và demo dùng chung quy tắc chọn bài.
 
-Khi triển khai, xem [dữ liệu đầu vào](#traindata) và [module dùng chung](#module-dùng-chung). Khi chạy thử, bắt đầu từ [kế hoạch 45 lượt](#kế-hoạch-thực-nghiệm). Lý do chọn các mức thử nằm trong [đặc tả](spec.md#tham-số).
+- **Triển khai** · [Dữ liệu đầu vào](#traindata) → [Interface](#interface) → [Module dùng chung](#module-dùng-chung) → [Kiểm thử](#kiểm-thử-và-tích-hợp)
+- **Thực nghiệm** · [Kế hoạch](#kế-hoạch-thực-nghiệm) → [Validation và lựa chọn](#validation-và-lựa-chọn-cấu-hình) → [Đối chứng](#đối-chứng-trên-validation) → [Test](#test) → [Báo cáo](#báo-cáo-kết-quả)
 
 ## Luồng dữ liệu
 
@@ -23,6 +24,8 @@ Khi triển khai, xem [dữ liệu đầu vào](#traindata) và [module dùng ch
 Khi làm demo, gọi `recommend(model, user_indices, known=mask, item_ids=data.items, k=...)` với mask đúng kỳ. Hàm này dùng chung bước xếp hạng với `evaluate` và không cần nhãn. Tham số `k` ở đây là độ dài danh sách.
 
 ## TrainData
+
+Một **cạnh** là một cặp editor–bài dùng để học. Trong ma trận thưa CSR, các cạnh của cùng editor nằm liền nhau. Vì thế có thể lấy văn bản theo vị trí cạnh mà không phải lưu một bảng văn bản cho mọi cặp có thể có.
 
 [`TrainData` và `Article`](../viwiki/api.py) dùng các [ký hiệu trong đặc tả](spec.md#ký-hiệu). Mỗi k-core có ánh xạ riêng. Chỉ số nội bộ bắt đầu từ 0, **cột 0 là một bài thật**.
 
@@ -129,7 +132,16 @@ python -m viwiki.run check plan.json
 
 Kết quả mong đợi là năm tên model, mỗi tên có số đếm 9. [`check`](../viwiki/plan.py) kiểm seed nguyên 32 bit không dấu, tên, khóa, kiểu, miền giá trị và cấu hình trùng. Nó cho phép kế hoạch con và không kiểm tra tài nguyên hay chất lượng mô hình.
 
-**Đọc thứ tự.** Mỗi KNN duyệt `days` trước, rồi `n` trong từng nhóm. SVM duyệt `neg_ratio` trước, rồi `C`. Với BPR-MF và LightGCN, dòng 1 là mốc, mỗi dòng sau đổi đúng một trường so với dòng 1. Hai model có cùng tham số chung ở các dòng 1–7. Khi hòa điểm, thứ tự trong từng danh sách quyết định lựa chọn.
+**Số cấu hình** là vị trí trong danh sách của từng model, bắt đầu từ 1. Đây là cột `candidate` trong CSV. Vì `compare` sắp xếp theo điểm trong từng model, hãy tra bằng cặp `(model, candidate)`. Ví dụ, `(LinearSVM, 4)` luôn là `C=1, neg_ratio=2` dù đứng cuối bảng điểm.
+
+| Model | Số 1–3 | Số 4–6 | Số 7–9 |
+|---|---|---|---|
+| Hai KNN | `days=0` | `days=180` | `days=730` |
+| LinearSVM | `neg_ratio=8` | `neg_ratio=2` | `neg_ratio=16` |
+| BPR-MF | Mốc, 10 rồi 90 epoch | 32 chiều, `reg=1e-5` rồi `1e-3` | `lr=0.003`, `lr=0.0003`, batch 4.096 |
+| LightGCN | Như BPR-MF, 2 tầng | Như BPR-MF, 2 tầng | `lr=0.003`, 1 tầng, 3 tầng |
+
+Trong mỗi nhóm ba cấu hình, KNN duyệt `n` theo 40, 20, 80 và SVM duyệt `C` theo 1, 0.1, 10. Với BPR-MF và LightGCN, mỗi cấu hình sau số 1 chỉ thay một trường so với mốc số 1.
 
 ### Trước khi chạy chung
 
@@ -157,7 +169,7 @@ python -m viwiki.run compare --output "$out" > "$out/validation.csv"
 - **Cùng tập chấm.** Đối chiếu 45 dòng, mỗi dòng phải có 679 editor, 13.836 nhãn và 65.170 cặp trước khi chiếu theo [splits.json](../dataset/splits.json). Kiểm tra cùng ID editor, cùng ánh xạ bài và thứ hạng không chứa bài trong mask. Nếu phát hiện sai dữ liệu hoặc công thức, dừng để sửa và chạy lại trên một thư mục mới.
 - **KNN.** Từ `rankings.csv.gz`, đếm tỷ lệ editor có dưới 10 hoặc 20 bài điểm dương sau mask. Đối chiếu với `truth` để biết có bao nhiêu lượt trúng ở vị trí điểm 0 do thứ tự ID. Xem cùng Recall và NDCG khi tăng `n`.
 - **SVM.** Ghi riêng số mẫu thực và cảnh báo hội tụ theo cấu hình vì runner không lưu các thông tin này. Nếu có cảnh báo, kiểm tra lại trên đúng mẫu đó với tối đa 3.000 vòng, so top 20 và ghi mức đổi hạng. Đây là kiểm tra bộ giải, không thay điểm của lượt chính.
-- **BPR-MF và LightGCN.** So dòng 1–3 để xem ảnh hưởng số epoch. So cặp cùng dòng 1–7 giữa hai model để xem tác động của lan truyền. Trên fixture, đối chiếu cả khởi tạo và bộ ba trước khi diễn giải chênh lệch.
+- **BPR-MF và LightGCN.** So các cấu hình số 1–3 để xem ảnh hưởng của số epoch. Ghép hai model theo cùng `candidate` từ 1 đến 7 để xem tác động của lan truyền. Trên fixture, đối chiếu cả khởi tạo và bộ ba trước khi diễn giải chênh lệch.
 
 ### Khóa cấu hình
 
@@ -173,27 +185,27 @@ python -m viwiki.run select --output "$out"
 
 Các lượt sau chỉ giúp giải thích kết quả. Dùng cùng 3-core, editor, mask, evaluator và bốn metric. Lưu riêng cấu hình, mã nguồn, thời gian và [output](#output) từng lượt. Không trộn vào thư mục chính hoặc đổi lựa chọn đã khóa.
 
+> Runner hỗ trợ kế hoạch chính và các kế hoạch đổi seed sau khi model được triển khai. Ba đối chứng ưu tiên và sáu biến thể tùy chọn cần mã chạy riêng có kiểm thử. [Schema hiện tại](../viwiki/plan.py) không nhận model phổ biến hoặc các cờ thay đổi công thức.
+
 **Ba lượt ưu tiên.** Hai lượt đầu thay văn bản lịch sử bằng phiên bản cuối train. Lượt còn lại đo hiệu quả khi chỉ dùng độ phổ biến.
 
 | Lượt | Mốc để so | Thay đổi duy nhất |
 |---|---|---|
-| 1–2 | ContentKNN và LinearSVM dòng 1 | Thay $Y$ bằng `X[data.train.indices]`. Giữ $X$, IDF, thứ tự cạnh, seed và mẫu âm. |
+| 1–2 | ContentKNN và LinearSVM, cấu hình số 1 | Thay $Y$ bằng `X[data.train.indices]`. Giữ $X$, IDF, thứ tự cạnh, seed và mẫu âm. |
 | 3 | Năm model đã chọn | Xếp mọi editor theo `np.asarray(data.train.sum(axis=0)).ravel()`, tức số editor từng sửa mỗi bài. Áp dụng mask riêng cho từng người. |
 
 Đổi phiên bản có thể thay cả tiêu đề, độ dài và chủ đề. Chênh lệch của SVM chưa đủ để kết luận model dựa vào tuổi bài. [Mốc phổ biến](https://arxiv.org/pdf/1907.06902#page=3) cho biết mức điểm có thể đạt khi bỏ qua sở thích riêng.
 
 **Sáu lượt đổi seed.** Từ `selection.json` lấy `winners[name]["config"]` của LinearSVM, BPR-MF và LightGCN. Bỏ trường `seed` khỏi từng cấu hình và bọc mỗi cấu hình trong danh sách một phần tử. Tạo hai kế hoạch con, đặt `seed` cấp ngoài lần lượt là 17 và 27. Chạy `check`, `validate` và `compare` với hai thư mục mới. Báo điểm từng seed 7, 17, 27, khoảng nhỏ nhất–lớn nhất và việc thứ tự model có đảo hay không. Không chọn lại seed hoặc chấm test từ các kế hoạch con.
 
-**Sáu lượt tùy chọn.** Mỗi biến thể bắt đầu từ dòng 1 với seed 7, trừ trường hợp ghi rõ dưới đây.
+**Sáu lượt tùy chọn.** Mỗi biến thể bắt đầu từ cấu hình số 1 với seed 7, trừ trường hợp ghi rõ dưới đây.
 
 | Số lượt | Câu hỏi | Cách đối chiếu |
 |---|---|---|
 | 2 | Lặp tiêu đề có giúp ích? | Chạy ContentKNN và SVM với `title lead`. Fit lại vocabulary và IDF trên candidate rồi transform historical. |
 | 1 | ItemKNN có ưu tiên quá mức hai bài ít editor? | Theo [công thức (1) của Ferrari Dacrema và cộng sự](https://arxiv.org/pdf/1907.06902#page=3), cộng 3 vào mẫu số cosine trước khi cắt. Nhóm chọn 3 để giảm một nửa điểm khi cả hai bài có bậc 3. |
-| 1 | Sàn 16 mẫu âm ảnh hưởng đến ai? | Bỏ sàn ở SVM dòng 4 (`C=1`, `neg_ratio=2`). Tách editor có 3–7 bài train và từ 8 bài trở lên. Từ 8 bài, số mẫu không đổi. |
+| 1 | Sàn 16 mẫu âm ảnh hưởng đến ai? | Bỏ sàn ở cấu hình SVM số 4 (`C=1`, `neg_ratio=2`). Tách editor có 3–7 bài train và từ 8 bài trở lên. Từ 8 bài, số mẫu không đổi. |
 | 2 | Khởi tạo có làm đổi kết luận về lan truyền? | Cùng đổi độ lệch chuẩn từ 0,05 lên 0,1 cho BPR-MF và LightGCN. Dùng cùng dãy số chuẩn và so lại chênh lệch giữa hai model. |
-
-**Giới hạn công cụ.** Runner hỗ trợ kế hoạch chính và các kế hoạch đổi seed sau khi model được triển khai. Ba đối chứng ưu tiên và sáu biến thể tùy chọn cần mã chạy riêng có kiểm thử. [Schema hiện tại](../viwiki/plan.py) không nhận model phổ biến hoặc các cờ thay đổi công thức. Báo đúng số lượt thực hiện.
 
 ## Test
 
