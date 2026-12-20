@@ -57,7 +57,7 @@ def context() -> dict:
         "python": platform.python_version(),
         "packages": {
             name: version(name)
-            for name in ("numpy", "scipy", "pandas", "scikit-learn", "sparse-dot-topn")
+            for name in ("numpy", "scipy", "pandas", "scikit-learn", "sparse-dot-topn", "torch")
         },
     }
 
