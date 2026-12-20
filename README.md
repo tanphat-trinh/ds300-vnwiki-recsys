@@ -8,7 +8,7 @@
 
 ## Cài đặt
 
-Chạy từ thư mục gốc trên Linux x86_64 với Bash và Python 3.12.14 như [CI](.github/workflows/ci.yml). Cần g++ để kiểm thử bộ làm sạch văn bản.
+Chạy từ thư mục gốc trên Linux x86_64 với Bash và Python 3.12.14 như [CI](.github/workflows/ci.yml). Cần g++ để kiểm thử bộ làm sạch văn bản. `requirements.txt` ghim bản PyTorch CPU cho BPR-MF và LightGCN; không cần CUDA.
 
 ```bash
 python3.12 -m venv .venv
@@ -52,7 +52,7 @@ Nhận [task](TASKS.md#triển-khai) trên [GitHub Issues](https://github.com/ta
 | [LinearSVM](viwiki/models/linear_svm.py) | Điểm phân loại văn bản của SVM riêng cho từng editor | [TF-IDF](viwiki/shared/text.py), [sampling](viwiki/shared/sampling.py) |
 | [LightGCN](viwiki/models/lightgcn.py) | Tích vô hướng sau khi lan truyền embedding trên đồ thị editor–bài | [BPR trainer](viwiki/shared/bpr.py) |
 
-Trong [`viwiki/shared/`](viwiki/shared/), nhóm cần triển khai TF-IDF, similarity và BPR trainer. Negative sampling đã có sẵn. Viết [test](tests/) theo tiêu chí của task và [gửi PR](CONTRIBUTING.md).
+Trong [`viwiki/shared/`](viwiki/shared/), nhóm cần triển khai TF-IDF, similarity và BPR trainer (loss tự viết, gradient/Adam dùng PyTorch). Negative sampling đã có sẵn. Viết [test](tests/) theo tiêu chí của task và [gửi PR](CONTRIBUTING.md).
 
 ## Từ dữ liệu đến đánh giá
 

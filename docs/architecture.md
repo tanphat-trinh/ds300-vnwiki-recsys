@@ -70,7 +70,7 @@ Mỗi class trong [`MODELS`](../viwiki/models/__init__.py) khởi tạo không c
 | S1 · [text](../viwiki/shared/text.py) | `tfidf(data) -> X, Y`. ContentKNN và Linear SVM nhận hai CSR `float32` shape `(I, F)` và `(M, F)` với $F$ đặc trưng, chỉ số cột tăng dần trong mỗi hàng. |
 | S2 · [similarity](../viwiki/shared/similarity.py) | `neighbors(source, target, source_items, n, block_size=...)` trả CSR từ hàng nguồn đến bài đích. `history_weights(data, days)` trả $H$ cùng cấu trúc CSR với $R$. Dùng cho cả hai KNN. |
 | S3 · [sampling](../viwiki/shared/sampling.py) | `bpr_negatives(rng, users, known)` và `svm_negatives(train, known, user_idx, neg_ratio=..., seed=...)` trả chỉ số bài cục bộ. |
-| S4 · [bpr](../viwiki/shared/bpr.py) | `train_bpr(train, known, propagate, ...)` trả $Z$. `loss_grad(ego, propagate, u, i, j, reg)` nhận chỉ số nút đã cộng offset cho bài, trả loss và gradient theo `ego`. |
+| S4 · [bpr](../viwiki/shared/bpr.py) | `train_bpr(train, known, propagate, ...)` trả $Z$. `batch_loss(ego, propagate, u, i, j, reg)` nhận tensor dense `float32` và tensor chỉ số `int64` đã cộng offset cho bài, trả tensor loss vô hướng còn liên kết autograd. |
 
 **Hai KNN.** [ItemKNN](../viwiki/models/itemknn.py) truyền `(V, V, np.arange(I))` cho ba đối số đầu của `neighbors`. [ContentKNN](../viwiki/models/contentknn.py) truyền `(Y, X, R.indices)`. Các hàng đầu vào đã chuẩn hóa L2 hoặc bằng 0. Dùng [`sparse-dot-topn`](https://github.com/ing-bank/sparse_dot_topn) để tính [láng giềng](spec.md#itemknn-và-contentknn) theo block hàng nguồn.
 
@@ -81,7 +81,9 @@ Khi nhiều cột hòa ở ngưỡng `n+1`, thư viện có thể chỉ trả v�
 
 **[LinearSVM](../viwiki/models/linear_svm.py).** `fit` chuẩn bị $R,K,X,Y$. `score` học [classifier](spec.md#linear-svm) cho từng editor trong batch. Sampler khởi tạo `np.random.default_rng(np.random.SeedSequence([seed, int(user_idx)]))` và rút mẫu từ phần bù đã sắp tăng dần. Mẫu của mỗi editor độc lập với thứ tự gọi `score`.
 
-**[BPR-MF](../viwiki/models/bpr_mf.py) và [LightGCN](../viwiki/models/lightgcn.py).** Model cung cấp `propagate` đồng nhất hoặc lan truyền trên đồ thị của $R$. Trainer quản lý RNG, cộng offset và cập nhật [embedding](spec.md#bpr-mf-và-lightgcn). Hai model lưu $Z$ vào `self.emb` dạng `float32[U+I, dim]` và tính `self.emb[user_indices] @ self.emb[U:].T`. `batch_size` của trainer độc lập với batch của evaluator.
+**[BPR-MF](../viwiki/models/bpr_mf.py) và [LightGCN](../viwiki/models/lightgcn.py).** Model cung cấp `propagate: Callable[[torch.Tensor], torch.Tensor]`, đồng nhất hoặc lan truyền trên đồ thị của $R$. Giữ input/output của trainer là SciPy CSR và NumPy. Trong trainer, dùng PyTorch CPU, tensor embedding dense `float32` có gradient, chỉ số `int64`; giữ RNG NumPy cho khởi tạo, shuffle và sampler như [đặc tả](spec.md#bpr-mf-và-lightgcn). Tính loss và gọi autograd/Adam theo batch. Không chuyển tensor sang NumPy, `detach` hoặc ngắt gradient trong phép lan truyền khi học.
+
+LightGCN dựng $B$ một lần từ $R$, chuyển thành tensor CSR `float32` cố định không yêu cầu gradient, dùng [`torch.sparse.mm`](https://docs.pytorch.org/docs/stable/generated/torch.sparse.mm.html) để nhân với embedding dense ở từng tầng. BPR-MF dùng phép đồng nhất. Sau bước Adam cuối, tính lại $Z$ trong `torch.no_grad()` rồi chuyển về NumPy `float32[U+I, dim]`. Hai model lưu vào `self.emb` và tính `self.emb[user_indices] @ self.emb[U:].T`. `batch_size` của trainer độc lập với batch của evaluator.
 
 ### Chi phí
 
@@ -89,11 +91,11 @@ Khi nhiều cột hòa ở ngưỡng `n+1`, thư viện có thể chỉ trả v�
 
 - **KNN.** Giữ CSR tối đa $In$ hoặc $Mn$ phần tử. Chia block giới hạn bộ nhớ tạm. Chi phí nhân vẫn phụ thuộc vào số editor hoặc n-gram chung. Chỉ chuyển kết quả của batch cần chấm sang dạng đặc.
 - **Văn bản.** Giữ $X,Y$ thưa. Có thể transform historical theo block với vocabulary và IDF đã fit. `max_features` chỉ giới hạn số cột sau khi đếm n-gram trên candidate. SVM chỉ cần giữ trọng số của các editor đang chấm.
-- **BPR.** Adam cập nhật toàn bảng $(U+I)\times d$ mỗi batch. LightGCN cần thêm $L$ phép nhân CSR với ma trận đặc cho mỗi chiều truyền xuôi và ngược. Ma trận $B$ của đồ thị có $2M$ phần tử khác 0. Chỉ cần giữ tầng hiện tại và tổng tích lũy, tránh dựng lũy thừa của $B$.
+- **BPR.** Adam cập nhật toàn bảng $(U+I)\times d$ mỗi batch. LightGCN cần thêm $L$ phép nhân CSR với ma trận đặc cho mỗi chiều truyền xuôi và ngược. Ma trận $B$ của đồ thị có $2M$ phần tử khác 0. Autograd có thể giữ tensor trung gian cần thiết cho backward; đo RAM thực tế thay vì coi chi phí bộ nhớ bằng bản backward tự viết. Cộng tích lũy các tầng, tránh dựng lũy thừa hoặc bản dense của $B$.
 
 ### Kiểm thử và tích hợp
 
-Có thể phát triển song song với fixture nhỏ. Dùng $X,Y$ tính tay để kiểm tra hai model văn bản, bộ ba cố định để kiểm gradient S4 bằng sai phân hữu hạn và ma trận kề nhỏ để đối chiếu từng tầng LightGCN. Khi ghép module, kiểm tra lại thứ tự cạnh, offset bài, chỉ số lặp, batch cuối và điểm trước mask theo [tiêu chí nghiệm thu](../TASKS.md#triển-khai).
+Có thể phát triển song song với fixture nhỏ. Dùng $X,Y$ tính tay để kiểm tra hai model văn bản, bộ ba cố định để kiểm loss và gradient autograd của S4 bằng phép tính tay hoặc sai phân hữu hạn và ma trận kề nhỏ để đối chiếu từng tầng LightGCN. Khi ghép module, kiểm tra lại thứ tự cạnh, offset bài, chỉ số lặp, batch cuối và điểm trước mask theo [tiêu chí nghiệm thu](../TASKS.md#triển-khai).
 
 [Integration test](../tests/test_integration.py) kiểm fingerprint dữ liệu và mask của cả hai k. [Test evaluator](../tests/test_evaluation.py) kiểm thứ hạng và metric. [Test runner](../tests/test_run.py) dùng model giả trên dữ liệu mô phỏng. Mỗi model cần test riêng cho công thức tính điểm và tính độc lập với batch.
 
@@ -228,7 +230,7 @@ Nếu cần mô tả độ bất định, [lấy mẫu lại](https://docs.scipy
 Mặc định runner ghi vào `results/`. `study.json` lưu kế hoạch và thông tin dùng để phát hiện thay đổi giữa các lượt.
 
 - Mã giao thức, hash [`SHA256SUMS`](../SHA256SUMS) sau khi kiểm từng file, hash các file Python trong `viwiki/` và [`requirements.txt`](../requirements.txt).
-- Phiên bản Python, NumPy, SciPy, pandas, scikit-learn và sparse-dot-topn.
+- Phiên bản Python, NumPy, SciPy, pandas, scikit-learn, sparse-dot-topn và PyTorch. Môi trường tham chiếu dùng bản PyTorch CPU trong `requirements.txt`; ghi thiết bị cùng số luồng và không trộn kết quả khác môi trường.
 
 Nếu thay đổi kế hoạch hoặc các thông tin trên, dùng thư mục mới. Ghi riêng commit, lệnh chạy, CPU, BLAS và số luồng để đối chiếu chi phí. Checksum kiểm tra tính toàn vẹn của một lượt. Hai lần chạy lại có thể khác thời gian ghi trong output.
 

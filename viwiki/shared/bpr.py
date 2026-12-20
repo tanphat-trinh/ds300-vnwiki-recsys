@@ -1,18 +1,24 @@
-"""S4 – shared optimizer. The caller supplies the symmetric map P."""
+"""S4 – shared PyTorch BPR trainer. The caller supplies the differentiable map P."""
 
 from collections.abc import Callable
 
 import numpy as np
+import torch
 from scipy.sparse import csr_matrix
 
-Propagate = Callable[[np.ndarray], np.ndarray]
+Propagate = Callable[[torch.Tensor], torch.Tensor]
 
 
-def loss_grad(
-    ego: np.ndarray, propagate: Propagate, u: np.ndarray, i: np.ndarray, j: np.ndarray, reg: float
-) -> tuple[float, np.ndarray]:
-    """i and j already include +U. Return batch loss and d(loss)/d(ego)."""
-    raise NotImplementedError("S4: loss_grad")
+def batch_loss(
+    ego: torch.Tensor,
+    propagate: Propagate,
+    u: torch.Tensor,
+    i: torch.Tensor,
+    j: torch.Tensor,
+    reg: float,
+) -> torch.Tensor:
+    """i and j include +U. Return a scalar loss connected to ego by autograd."""
+    raise NotImplementedError("S4: batch_loss")
 
 
 def train_bpr(
@@ -27,5 +33,5 @@ def train_bpr(
     reg: float,
     seed: int,
 ) -> np.ndarray:
-    """Use one RNG for initialization, shuffling and sampling. Return the final Z [U+I, dim]."""
+    """Use one NumPy RNG and PyTorch autograd/Adam. Return final Z as float32 NumPy [U+I, dim]."""
     raise NotImplementedError("S4: train_bpr")

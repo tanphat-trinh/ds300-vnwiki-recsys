@@ -18,8 +18,8 @@ Cả 5 gói việc bắt đầu song song, mỗi gói có một Issue. Cột ph�
 |---|---|---|---|
 | [M1 + S2 (#7)](https://github.com/tanphat-trinh/ds300-vnwiki-recsys/issues/7) | [ItemKNN](viwiki/models/itemknn.py) | [Similarity và trọng số thời gian](viwiki/shared/similarity.py) | S2 |
 | [M2 + S1 (#8)](https://github.com/tanphat-trinh/ds300-vnwiki-recsys/issues/8) | [ContentKNN](viwiki/models/contentknn.py) | [TF-IDF](viwiki/shared/text.py) | S1, S2 |
-| [M3 + S4 (#9)](https://github.com/tanphat-trinh/ds300-vnwiki-recsys/issues/9) | [BPR-MF](viwiki/models/bpr_mf.py) | [BPR trainer](viwiki/shared/bpr.py) | S3, S4 |
-| [M4 + S3 (#10)](https://github.com/tanphat-trinh/ds300-vnwiki-recsys/issues/10) | [Linear SVM](viwiki/models/linear_svm.py) | Kiểm chứng [sampling](viwiki/shared/sampling.py) khi tích hợp. Hỗ trợ S4 chuẩn bị test gradient. | S1, S3 |
+| [M3 + S4 (#9)](https://github.com/tanphat-trinh/ds300-vnwiki-recsys/issues/9) | [BPR-MF](viwiki/models/bpr_mf.py) | [BPR trainer](viwiki/shared/bpr.py) dùng PyTorch autograd và Adam | S3, S4 |
+| [M4 + S3 (#10)](https://github.com/tanphat-trinh/ds300-vnwiki-recsys/issues/10) | [Linear SVM](viwiki/models/linear_svm.py) | Kiểm chứng [sampling](viwiki/shared/sampling.py) khi tích hợp. Hỗ trợ S4 chuẩn bị test loss và gradient autograd. | S1, S3 |
 | [M5 (#11)](https://github.com/tanphat-trinh/ds300-vnwiki-recsys/issues/11) | [LightGCN](viwiki/models/lightgcn.py) | Kiểm chứng phép lan truyền và đo chi phí thực tế | S4 |
 
 Mỗi gói sở hữu các file model, module và test tương ứng. Người phụ trách S4 chịu trách nhiệm tích hợp test hỗ trợ từ M4. Mỗi module dùng chung chỉ có một người phụ trách chính. Nếu cần sửa module của gói khác, trao đổi với người phụ trách và trưởng nhóm.
@@ -33,7 +33,7 @@ Ký hiệu R, T, K, X, Y và H dùng theo [đặc tả](docs/spec.md#ký-hiệu)
 | S1 | Candidate và historical → TF-IDF X, Y | Tính tay TF-IDF trên văn bản nhỏ. Kiểm tra lặp tiêu đề, unigram/bigram, ngưỡng DF, chuẩn L2, vocabulary rỗng, hàng rỗng và thứ tự cạnh. Thêm historical không được làm đổi IDF, vocabulary hay X. |
 | S2 | Cosine top-n theo hàng nguồn và ma trận trọng số H | So với phép tính đặc trên mẫu nhỏ. Kiểm tra block cuối, vector hòa điểm, nguồn và đích khác số hàng, tự loại theo ID bài, giới hạn n, bán rã và cấu trúc CSR của H. R gốc không bị sửa. |
 | S3 (đã có) | Mẫu âm ngoài K | Tận dụng [test hiện có](tests/test_data.py). Khi tích hợp, kiểm tra cả cặp chỉ nằm trong known, số mẫu thực lấy, tính lặp lại và trường hợp hết mẫu âm. Chỉ sửa nếu phát hiện lỗi hoặc thiếu kiểm thử. |
-| S4 | Bộ ba, loss, gradient, Adam và embedding Z cuối | So gradient với sai phân hữu hạn trên batch có nút lặp. Kiểm tra khởi tạo theo seed, thứ tự bộ ba, truyền gradient, Adam qua hai epoch, batch cuối và Z sau cập nhật. |
+| S4 | Bộ ba, loss BPR và trainer dùng PyTorch autograd/Adam → embedding Z cuối | So loss và gradient tự động với phép tính tay hoặc sai phân hữu hạn trên batch có nút lặp. Kiểm tra khởi tạo theo seed, thứ tự bộ ba, L2 embedding gốc, Adam qua hai epoch, batch cuối và Z sau cập nhật; không tự viết backward hoặc Adam. |
 
 ### Model
 
@@ -44,8 +44,8 @@ Mọi model phải tuân theo `fit` và `score` trong [interface](docs/architect
 | M1 | So cosine từ số editor chung và bậc hai bài. Kiểm tra chiều nhân HS bằng ma trận láng giềng bất đối xứng, so xếp hạng khi bật/tắt bán rã. |
 | M2 | Hai editor sửa cùng bài ở revision khác nhau phải dùng đúng hàng Y. So tổng cosine historical–candidate có trọng số với phép tính tay. |
 | M3 | Kiểm tra lan truyền đồng nhất, offset U và điểm tính từ Z cuối. Kiểm tra model lưu embedding đúng kiểu, kích thước. |
-| M4 | So với LinearSVC trên cùng mẫu. Dùng Y cho mẫu dương, X cho mẫu âm và scoring. Kiểm tra số mẫu, trọng số lớp, kiểu vector w, thứ hạng khi bỏ intercept và cảnh báo hội tụ. |
-| M5 | Đồ thị đối xứng, không self-loop. So từng tầng và trung bình các tầng với phép nhân đặc. Kiểm tra điểm cuối và gradient qua phép lan truyền. |
+| M4 | Dùng `LinearSVC` để học từng editor; đối chiếu kết quả với lời gọi trực tiếp trên cùng mẫu. Dùng Y cho mẫu dương, X cho mẫu âm và scoring. Kiểm tra số mẫu, trọng số lớp, kiểu vector w, thứ hạng khi bỏ intercept và cảnh báo hội tụ. |
+| M5 | Đồ thị đối xứng, không self-loop. So từng tầng và trung bình các tầng với phép nhân đặc. Kiểm tra điểm cuối và gradient autograd qua phép lan truyền thưa. |
 
 **Hoàn thành gói việc** khi code và test đạt tiêu chí tương ứng, module thật được tích hợp và PR được trưởng nhóm duyệt sau khi CI thành công. Có thể mở PR module và PR model riêng hoặc ghép cùng một PR nếu không gây cản trở người phụ thuộc. PR từng phần tham chiếu Issue; chỉ PR hoàn tất gói việc mới đóng Issue theo [quy trình](CONTRIBUTING.md#nội-dung-pr). Không đặt ngưỡng Recall/NDCG tối thiểu làm điều kiện nghiệm thu code.
 
