@@ -64,6 +64,24 @@ def test_fit_uses_identity_trainer_and_saves_float32_embedding():
     np.testing.assert_array_equal(model.emb, expected)
 
 
+def test_fit_leaves_train_and_known_unchanged():
+    _, _, data, config = _fit_fixture()
+    train_before = data.train.copy()
+    known_before = data.known.copy()
+
+    BPRMF().fit(data, config)
+
+    for matrix, expected in (
+        (data.train, train_before),
+        (data.known, known_before),
+    ):
+        assert matrix.shape == expected.shape
+        assert matrix.nnz == expected.nnz
+        np.testing.assert_array_equal(matrix.data, expected.data)
+        np.testing.assert_array_equal(matrix.indices, expected.indices)
+        np.testing.assert_array_equal(matrix.indptr, expected.indptr)
+
+
 def test_score_uses_item_offset_and_preserves_user_order():
     U, I, data, config = _fit_fixture()
     model = BPRMF().fit(data, config)
@@ -80,6 +98,12 @@ def test_score_uses_item_offset_and_preserves_user_order():
     reversed_users = model.score(np.array([1, 0], dtype=np.int64))
     np.testing.assert_array_equal(reversed_users, base[::-1])
     np.testing.assert_array_equal(scores[0], scores[2])
+    np.testing.assert_allclose(
+        model.score(np.array([1], dtype=np.int64)),
+        base[1:2],
+        rtol=1e-6,
+        atol=1e-7,
+    )
 
     empty = model.score(np.array([], dtype=np.int64))
     assert empty.shape == (0, I)
