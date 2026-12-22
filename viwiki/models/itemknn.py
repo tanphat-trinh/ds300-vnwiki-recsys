@@ -1,6 +1,7 @@
 """M1: article neighbors from shared editors."""
 
 from typing import Self
+
 import numpy as np
 import scipy.sparse as sp
 
@@ -15,27 +16,21 @@ def _l2_normalize_rows(mat: sp.csr_matrix) -> sp.csr_matrix:
     inv_norms = np.zeros_like(norms, dtype=np.float32)
     nz = norms > 0.0
     inv_norms[nz] = 1.0 / norms[nz]
-    diag_inv = sp.diags(inv_norms, format="csr", dtype=np.float32)
-    return (diag_inv @ csr).tocsr()
+    # Scale the copy in CSR order. A diagonal sparse product can reverse the indices.
+    csr.data *= np.repeat(inv_norms, np.diff(csr.indptr))
+    return csr
 
 
 class ItemKNN:
     def __init__(self) -> None:
-        self.n: int = 0
-        self.days: float = 0.0
         self.H: sp.csr_matrix | None = None
         self.S: sp.csr_matrix | None = None
-        self.n_items: int = 0
 
     def fit(self, data: TrainData, config: Config) -> Self:
-        self.n = int(config["n"])
-        self.days = float(config.get("days", 0.0))
-        _, n_items = data.train.shape
-        self.n_items = n_items
-
-        self.H = history_weights(data, self.days)
+        h = history_weights(data, config["days"])
         V = _l2_normalize_rows(data.train.T.tocsr())
-        self.S = neighbors(V, V, np.arange(n_items, dtype=np.int64), n=self.n)
+        self.S = neighbors(V, V, np.arange(V.shape[0]), config["n"], block_size=1024)
+        self.H = h
         return self
 
     def score(self, user_indices: np.ndarray) -> np.ndarray:

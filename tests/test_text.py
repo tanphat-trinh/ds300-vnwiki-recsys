@@ -73,3 +73,22 @@ def test_df_cutoff_includes_exactly_45_percent():
     assert x.shape == (20, 1)
     np.testing.assert_array_equal(x.toarray().ravel(), np.arange(20) < 9)
     assert y.shape == (1, 1) and y.nnz == 0
+
+
+def test_historical_title_uses_the_same_tokenization_and_tf_as_candidate():
+    data = sample(["", ""])
+    # A repeated title crosses the title/lead boundary. Unaccented text is distinct.
+    history = (
+        data.historical[0]._replace(title="SEN", lead="ĐỎ"),
+        data.historical[1]._replace(lead="do"),
+    )
+    x, y = tfidf(replace(data, historical=history))
+    np.testing.assert_allclose(y[0].toarray(), x[0].toarray(), rtol=1e-6)
+    assert y[1].nnz == 0
+
+
+def test_no_terms_survive_document_frequency_filter():
+    data = sample(["sen"])
+    common = tuple(a._replace(title="", lead="sen") for a in data.candidates)
+    with pytest.raises(ValueError, match="no terms remain"):
+        tfidf(replace(data, candidates=common))

@@ -3,12 +3,14 @@ import pytest
 from scipy.sparse import csr_matrix
 
 from viwiki.api import Article, TrainData
+from viwiki.data import CUTOFF
 from viwiki.models.contentknn import ContentKNN
 from viwiki.shared import similarity
 
 
-@pytest.mark.parametrize("days, weight", [(0, 1.0), (180, 0.5)])
-def test_revision_scores_before_mask(monkeypatch, days, weight):
+@pytest.mark.parametrize("use_stub", [True, False], ids=["isolated", "real-s1-s2"])
+@pytest.mark.parametrize("days, first, second", [(0, 1.0, 1.0), (180, 0.5, 0.25)])
+def test_revision_scores_before_mask(monkeypatch, days, first, second, use_stub):
     items = np.arange(10, 16)
     leads = ("mây", "sông", "mây", "sông", "đất", "lửa")
     candidates = tuple(Article(i, i, 10, "", t) for i, t in zip(items, leads))
@@ -21,7 +23,11 @@ def test_revision_scores_before_mask(monkeypatch, days, weight):
     train = csr_matrix(
         [[1, 1, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0], [0, 0, 0, 0, 1, 0]], dtype=np.float32
     )
-    data = TrainData(np.arange(3), items, train, train, train, historical, candidates)
+    last = train.astype(np.int64)
+    last.data[:] = CUTOFF - np.array([180, 360, 180, 180]) * 86400
+    # An extra known-only pair must not shift the historical offsets.
+    known = train.maximum(csr_matrix(([1.0], ([0], [3])), shape=train.shape, dtype=np.float32))
+    data = TrainData(np.arange(3), items, train, last, known, historical, candidates)
     half = 1 / np.sqrt(2)
 
     # Fixed S2 outputs for this tiny corpus. Only "mây" and "sông" survive DF.
@@ -44,17 +50,18 @@ def test_revision_scores_before_mask(monkeypatch, days, weight):
     def history_weights(received, horizon):
         assert received is data and horizon == days
         h = train.copy()
-        h.data[1] = weight
+        h.data[:] = [first, second, first, first]
         return h
 
-    monkeypatch.setattr(similarity, "neighbors", neighbors)
-    monkeypatch.setattr(similarity, "history_weights", history_weights)
+    if use_stub:
+        monkeypatch.setattr(similarity, "neighbors", neighbors)
+        monkeypatch.setattr(similarity, "history_weights", history_weights)
     config = {"n": 3, "days": days, "seed": 7}
     model = ContentKNN().fit(data, config)
-    s = weight * half
+    s = second * half
     # The third editor has no surviving terms and must receive finite zeros.
-    expected = np.array([[s, 1, s, 1 + s, 0, 0], [0, 0, 1, 0, 0, 0], [0] * 6])
-    for users in (data.users, np.array([1, 2, 0, 1]), np.array([0])):
+    expected = np.array([[s, first, s, first + s, 0, 0], [0, 0, first, 0, 0, 0], [0] * 6])
+    for users in (data.users, np.array([1, 2, 0, 1]), np.array([0]), np.array([], dtype=int)):
         scores = model.score(users)
         assert np.isfinite(scores).all()
         np.testing.assert_allclose(scores, expected[users], rtol=1e-6)

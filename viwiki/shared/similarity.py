@@ -13,9 +13,6 @@ SECONDS_PER_DAY = 86_400.0
 def _clean_row(
     cols: np.ndarray, vals: np.ndarray, exclude_col: int, n: int
 ) -> tuple[np.ndarray, np.ndarray]:
-    if n <= 0 or cols.size == 0:
-        return np.empty(0, dtype=np.int32), np.empty(0, dtype=np.float32)
-
     mask = (cols != exclude_col) & (vals > 0.0)
     cols = cols[mask]
     vals = vals[mask]
@@ -35,15 +32,23 @@ def neighbors(
     tgt = target.tocsr()
     n_src, _ = src.shape
     n_tgt, _ = tgt.shape
-    source_items = np.asarray(source_items, dtype=np.int64)
+    source_items = np.asarray(source_items)
 
+    if src.shape[1] != tgt.shape[1]:
+        raise ValueError("source and target must have the same feature dimension")
     if source_items.shape != (n_src,):
         raise ValueError(f"source_items shape {source_items.shape} != ({n_src},)")
-    if block_size <= 0:
-        raise ValueError("block_size must be positive")
+    if n_src and (
+        source_items.dtype.kind not in "iu" or source_items.min() < 0 or source_items.max() >= n_tgt
+    ):
+        raise ValueError("source_items must contain valid target column indices")
+    if type(n) is not int or n <= 0:
+        raise ValueError("n must be a positive integer")
+    if type(block_size) is not int or block_size <= 0:
+        raise ValueError("block_size must be a positive integer")
 
     right = tgt.T.tocsr()
-    top_n = min(max(int(n), 0) + 1, n_tgt)
+    top_n = min(n + 1, n_tgt)
 
     out_indptr = np.zeros(n_src + 1, dtype=np.int64)
     out_indices_blocks: list[np.ndarray] = []
@@ -53,9 +58,8 @@ def neighbors(
         end = min(start + block_size, n_src)
         block = src[start:end]
 
-        if top_n == 0 or block.nnz == 0 or right.nnz == 0:
-            for row_offset in range(end - start):
-                out_indptr[start + row_offset + 1] = out_indptr[start + row_offset]
+        if block.nnz == 0 or right.nnz == 0:
+            out_indptr[start + 1 : end + 1] = out_indptr[start]
             continue
 
         prod = sp_matmul_topn(
@@ -74,7 +78,7 @@ def neighbors(
                 prod.indices[a_start:a_end],
                 prod.data[a_start:a_end],
                 exclude_col=int(source_items[global_a]),
-                n=int(n),
+                n=n,
             )
             if cols.size:
                 out_indices_blocks.append(cols)
@@ -82,13 +86,17 @@ def neighbors(
                 cur += cols.size
             out_indptr[global_a + 1] = cur
 
-    indices = np.concatenate(out_indices_blocks) if out_indices_blocks else np.empty(0, dtype=np.int32)
+    indices = (
+        np.concatenate(out_indices_blocks) if out_indices_blocks else np.empty(0, dtype=np.int32)
+    )
     data = np.concatenate(out_data_blocks) if out_data_blocks else np.empty(0, dtype=np.float32)
     return csr_matrix((data, indices, out_indptr), shape=(n_src, n_tgt))
 
 
 def history_weights(data: TrainData, days: int) -> csr_matrix:
     """Return a weighted copy of train. Zero days means uniform."""
+    if type(days) is not int or days < 0:
+        raise ValueError("days must be a nonnegative integer")
     R = data.train.tocsr()
     H_data = np.array(R.data, dtype=np.float32, copy=True)
 
