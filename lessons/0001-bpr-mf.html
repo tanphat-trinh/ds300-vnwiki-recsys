@@ -1,0 +1,932 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BPR-MF: học thứ tự ưu tiên từ lượt sửa — DS300</title>
+  <link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="site-header">
+      <p class="doc-back"><a href="../reference/overview.html">← Bức tranh tổng quan</a></p>
+      <p class="project-line">DS300 · Gợi ý bài viết cho editor Wikipedia tiếng Việt</p>
+      <h1>Học thứ tự ưu tiên từ những lượt sửa</h1>
+      <p class="subtitle">
+        BPR-MF trong dự án của bạn: vì sao so sánh từng cặp dương–âm, loss và gradient viết thế nào,
+        và mỗi công thức nằm ở hàm nào trong <code>viwiki/shared/bpr.py</code> cùng <code>viwiki/models/bpr_mf.py</code>.
+      </p>
+      <div class="role-strip" aria-label="Phân công các model trong nhóm">
+        <span class="role-chip">Item (Vũ) <span class="tag">M1</span></span>
+        <span class="role-chip">Content (Trọng Phát) <span class="tag">M2</span></span>
+        <span class="role-chip active" aria-current="true">BPR (Thuận Phát, bạn) <span class="tag">S4 + M3</span></span>
+        <span class="role-chip">LinearSVM (Tiến Phát) <span class="tag">M4</span></span>
+      </div>
+    </header>
+
+    <div class="layout">
+      <nav class="toc" aria-label="Mục lục bài học">
+        <p class="toc-title">Trong bài này</p>
+        <a href="#vi-sao">1. Vì sao BPR</a>
+        <a href="#thuat-ngu">2. Từ điển &amp; repo theo bước</a>
+        <a href="#du-lieu">3. Dữ liệu và mô hình</a>
+        <a href="#lay-mau">4. Lấy mẫu âm</a>
+        <a href="#loss">5. Loss và gradient</a>
+        <a href="#adam">6. Adam và vòng lặp</a>
+        <a href="#mo-phong">7. Mô phỏng</a>
+        <a href="#vi-tri-code">8. Vị trí trong code</a>
+        <a href="#kiem-tra">9. Kiểm tra nhanh</a>
+        <a href="#nguon">10. Nguồn và bước tiếp</a>
+      </nav>
+
+      <article>
+        <section id="vi-sao">
+          <h2>1. Vì sao BPR</h2>
+          <p class="lead">
+            Bạn phụ trách phần <strong>BPR</strong> (S4 + M3). Mục tiêu của bài này: nhìn một batch
+            gồm các bộ ba <span class="math">(u, i, j)</span> là viết được ngay loss, gradient và biết
+            chúng nằm ở đâu trong repo. Các model khác bạn chỉ cần biết tên file.
+          </p>
+
+          <p>
+            Dữ liệu của đồ án chỉ ghi nhận <strong>lượt sửa</strong>: cặp editor–bài nào đã xảy ra thì
+            <span class="math">R<sub>u,i</sub> = 1</span>. Không có nhãn “không thích”: bài editor chưa từng sửa
+            có thể vì chưa trông thấy, vì không quan tâm, hoặc sắp được sửa ở kỳ tới. Vì vậy BPR
+            (Rendle và cộng sự, 2009) không học điểm tuyệt đối mà học <strong>thứ tự</strong>: với editor <span class="math">u</span>,
+            bài đã sửa <span class="math">i</span> phải được điểm cao hơn một bài chưa quan sát <span class="math">j</span>.
+          </p>
+
+          <div class="formula">
+            <span class="label">Mục tiêu pairwise của một bộ ba</span>
+            <span class="eq-line">
+              <span class="math">Δ = f(u, i) − f(u, j)</span>
+              <span class="muted">&nbsp;&nbsp;</span>
+              <span class="math">ℓ(u, i, j) = −ln σ(Δ) = ln(1 + e<sup>−Δ</sup>)</span>
+            </span>
+            <span class="eq-line">
+              <span class="math">σ(x) = <span class="frac"><span>1</span><span>1 + e<sup>−x</sup></span></span></span>
+              <span class="muted">&nbsp;&nbsp;tức là càng ưa </span>
+              <span class="math">i</span><span class="muted"> hơn </span><span class="math">j</span>
+              <span class="muted"> thì </span><span class="math">Δ</span><span class="muted"> càng dương và </span><span class="math">ℓ</span><span class="muted"> càng gần 0.</span>
+            </span>
+          </div>
+
+          <p>
+            Vòng lặp của dự án có bốn chặng liên quan trực tiếp đến bạn. Chặng lấy mẫu âm đã có sẵn;
+            hai chặng sau là phần bạn phải viết.
+          </p>
+          <div class="flow" aria-label="Luồng công việc của BPR">
+            <div class="flow-step done">
+              <span class="step-id">S3 · đã có</span>
+              <strong>Lấy mẫu âm</strong>
+              <span class="desc"><code>shared/sampling.py</code>: rút <span class="math">j</span> ngoài <span class="math">K<sub>u</sub></span>.</span>
+            </div>
+            <div class="flow-step mine">
+              <span class="step-id">S4 · của bạn</span>
+              <strong>Loss, gradient, Adam</strong>
+              <span class="desc"><code>shared/bpr.py</code>: <code>loss_grad</code>, <code>train_bpr</code>.</span>
+            </div>
+            <div class="flow-step mine">
+              <span class="step-id">M3 · của bạn</span>
+              <strong>Model BPR-MF</strong>
+              <span class="desc"><code>models/bpr_mf.py</code>: <code>fit</code>, <code>score</code>.</span>
+            </div>
+            <div class="flow-step">
+              <span class="step-id">M5 · dùng chung</span>
+              <strong>LightGCN</strong>
+              <span class="desc">Cùng trainer S4, chỉ khác toán tử lan truyền <span class="math">P</span>.</span>
+            </div>
+          </div>
+
+          <p>
+            Đầu ra của mỗi model là điểm cho toàn bộ <span class="math">U × I</span> cặp editor–bài.
+            Sau <code>fit</code>, runner nạp nhãn và mask của kỳ đánh giá; evaluator bỏ các bài editor
+            đã sửa rồi xếp hạng và đo NDCG, Recall ở top 10 và 20. Vì vậy <code>BPRMF.score</code> chỉ trả
+            điểm hữu hạn cho đủ <span class="math">I</span> cột, không tự lọc bài đã sửa. Trong năm model,
+            bạn làm BPR-MF; LightGCN dùng lại trainer của bạn với <span class="math">P</span> khác;
+            ItemKNN (Vũ), ContentKNN (Trọng Phát) và LinearSVM (Tiến Phát) là các nhánh khác trong repo.
+          </p>
+        </section>
+
+        <section id="thuat-ngu">
+          <h2>2. Hiểu chữ &amp; đi đường trong repo</h2>
+          <p class="lead">
+            Mục này dịch các từ khóa sang tiếng thường ngày và chỉ đúng chỗ chúng xuất hiện trong repo.
+            Khi gặp một ký hiệu lạ ở các mục sau, quay lại đây trước khi đọc công thức.
+          </p>
+
+          <h3 id="tu-khoa-du-lieu">2.1 Từ khóa về dữ liệu và vị trí</h3>
+          <table class="glossary">
+            <thead>
+              <tr><th>Thuật ngữ</th><th>Hiểu đơn giản</th><th>Trong repo, ở đâu</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>editor / bài (user / item)</td>
+                <td>Người sửa Wikipedia / bài viết được gợi ý.</td>
+                <td><code>data.users</code> (ID editor gốc), <code>data.items</code> (ID bài gốc);
+                  <span class="math">U = data.train.shape[0]</span>, <span class="math">I = data.train.shape[1]</span>.</td>
+              </tr>
+              <tr>
+                <td>train / validation / test</td>
+                <td>Ba khoảng thời gian: học, chọn cấu hình, chấm cuối.</td>
+                <td><code>load_train</code> chỉ dựng train (2022–2025); validation 01–05/2026 và test 06–11/2026 do
+                  <code>load_targets</code> nạp nhãn/mask <em>sau</em> <code>fit</code>.</td>
+              </tr>
+              <tr>
+                <td><span class="math">R</span> (train)</td>
+                <td>Ma trận cạnh dương: <span class="math">R[u, i] = 1</span> nếu editor <span class="math">u</span>
+                  đã sửa bài <span class="math">i</span> trong train.</td>
+                <td><code>data.train</code>, CSR nhị phân. <code>R.nnz</code> = số cạnh dương; <code>R.nonzero()</code>
+                  trả các cặp <span class="math">(u, i)</span> theo thứ tự hàng.</td>
+              </tr>
+              <tr>
+                <td><span class="math">K</span> (known)</td>
+                <td>Các cặp “đã biết” trong train, gồm cả cặp đã sửa nhưng bị mất văn bản.
+                  Bài đã biết thì <strong>không</strong> được lấy làm bài âm.</td>
+                <td><code>data.known</code>, CSR. Hàng <span class="math">u</span> là
+                  <code>K.indices[K.indptr[u]:K.indptr[u+1]]</code>.</td>
+              </tr>
+              <tr>
+                <td><span class="math">T</span> (last)</td>
+                <td>Thời điểm sửa cuối trong train của mỗi cặp.</td>
+                <td><code>data.last</code>; BPR-MF không dùng (ItemKNN/ContentKNN dùng để tính trọng số thời gian).</td>
+              </tr>
+              <tr>
+                <td>historical / candidate</td>
+                <td>Văn bản bài lúc editor sửa / văn bản bài ứng viên.</td>
+                <td><code>data.historical</code>, <code>data.candidates</code>; BPR-MF không đọc văn bản, chỉ dùng
+                  <span class="math">R, K, U, I</span>.</td>
+              </tr>
+              <tr>
+                <td>CSR / ma trận thưa</td>
+                <td>Cách lưu ma trận nhiều số 0 mà không tốn bộ nhớ: chỉ lưu các ô khác 0.</td>
+                <td><code>scipy.sparse.csr_matrix</code>: <code>indptr</code> (mốc đầu/cuối mỗi hàng),
+                  <code>indices</code> (cột khác 0), <code>data</code> (giá trị). <span class="math">R, K, T</span> đều là CSR.</td>
+              </tr>
+              <tr>
+                <td>chỉ đọc (read-only)</td>
+                <td>Mảng đã bị khóa, không được sửa tại chỗ.</td>
+                <td>Các mảng của <code>TrainData</code> được đặt <code>writeable = False</code>; cần đổi thì sao chép trước.</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <h3 id="tu-khoa-hoc">2.2 Từ khóa trong vòng học</h3>
+          <table class="glossary">
+            <thead>
+              <tr><th>Thuật ngữ</th><th>Hiểu đơn giản</th><th>Trong repo, ở đâu</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>embedding (<span class="math">E, Z</span>)</td>
+                <td>Dãy số học được mô tả editor hoặc bài, dùng để tính điểm.</td>
+                <td><span class="math">E</span> là embedding gốc shape <span class="math">(U+I) × d</span> tạo trong
+                  <code>train_bpr</code>; <span class="math">Z = P(E)</span>; BPR-MF lưu <span class="math">Z</span>
+                  vào <code>BPRMF.emb</code>.</td>
+              </tr>
+              <tr>
+                <td><span class="math">dim</span> / <span class="math">d</span></td>
+                <td>Số con số trong mỗi vector embedding.</td>
+                <td><code>config["dim"]</code>, cũng là tham số <code>dim</code> của <code>train_bpr</code>.</td>
+              </tr>
+              <tr>
+                <td>offset <span class="math">U</span></td>
+                <td>Quy ước: editor nằm ở hàng <span class="math">0…U−1</span>, bài nằm ở hàng
+                  <span class="math">U…U+I−1</span> của cùng mảng embedding.</td>
+                <td>Trong <code>train_bpr</code>: cộng <span class="math">U</span> vào <span class="math">i, j</span>
+                  trước khi gọi <code>loss_grad</code>. Trong <code>score</code>: lấy hàng bài bằng
+                  <code>self.emb[U:]</code>.</td>
+              </tr>
+              <tr>
+                <td>dương, âm, bộ ba (u, i, j)</td>
+                <td>Một ví dụ học: editor <span class="math">u</span> đã sửa bài dương <span class="math">i</span>,
+                  chưa sửa bài âm <span class="math">j</span>; học sao cho <span class="math">u</span> thích
+                  <span class="math">i</span> hơn <span class="math">j</span>.</td>
+                <td><span class="math">i</span> lấy từ cạnh của <span class="math">R</span>;
+                  <span class="math">j</span> do <code>bpr_negatives</code> trả, phải có
+                  <span class="math">K[u, j] = 0</span>.</td>
+              </tr>
+              <tr>
+                <td>sampler / <code>bpr_negatives</code></td>
+                <td>Hàm rút ngẫu nhiên một bài âm cho mỗi cạnh dương.</td>
+                <td><code>viwiki/shared/sampling.py</code>, đã viết sẵn; <code>train_bpr</code> gọi nó mỗi batch.</td>
+              </tr>
+              <tr>
+                <td>epoch, batch, batch_size</td>
+                <td><strong>epoch</strong>: một lượt duyệt hết cạnh dương.
+                  <strong>batch</strong>: nhóm bộ ba dùng cho một lần cập nhật.
+                  <strong>batch_size</strong>: số cạnh tối đa trong một batch (batch cuối có thể nhỏ hơn).</td>
+                <td>Cả ba là tham số của <code>train_bpr</code>; <code>epochs</code>, <code>batch_size</code> nằm trong
+                  <code>config</code>. Mỗi epoch xáo trộn <code>R.nonzero()</code> rồi chia batch.</td>
+              </tr>
+              <tr>
+                <td>seed / RNG</td>
+                <td><strong>seed</strong>: con số khởi tạo ngẫu nhiên để tái lập.
+                  <strong>RNG</strong>: bộ sinh số ngẫu nhiên.</td>
+                <td><code>plan["seed"]</code> được ghép vào <code>config["seed"]</code>;
+                  <code>rng = np.random.default_rng(seed)</code> trong <code>train_bpr</code> được dùng chung cho
+                  khởi tạo <span class="math">E</span>, xáo trộn và lấy mẫu.</td>
+              </tr>
+              <tr>
+                <td><span class="math">Δ</span>, loss</td>
+                <td><span class="math">Δ</span>: lợi thế điểm của bài dương so với bài âm.
+                  <strong>loss</strong>: con số càng nhỏ càng tốt mà quá trình học cố giảm.</td>
+                <td><span class="math">Δ = f(u, i) − f(u, j)</span> tính trong <code>loss_grad</code>;
+                  loss được trả về cùng gradient từ <code>loss_grad</code>.</td>
+              </tr>
+              <tr>
+                <td>gradient</td>
+                <td>Hướng và mức cần thay đổi từng con số của embedding để loss giảm.</td>
+                <td><code>loss_grad</code> trả về <code>grad_ego</code> cùng shape với <span class="math">E</span>;
+                  cộng dồn bằng <code>np.add.at</code> khi nút lặp trong batch.</td>
+              </tr>
+              <tr>
+                <td>reg / <span class="math">λ</span> (L2)</td>
+                <td>Hệ số phạt để embedding không phình quá lớn; làm loss cộng thêm
+                  <span class="math">λ‖E‖²</span>.</td>
+                <td><code>config["reg"]</code> truyền vào <code>loss_grad</code>; phạt <span class="math">E</span>
+                  gốc, cộng gradient <span class="math">λE_v/b</span> mỗi lần nút <span class="math">v</span> xuất hiện.</td>
+              </tr>
+              <tr>
+                <td>Adam / <span class="math">lr</span></td>
+                <td>Thuật toán cập nhật embedding theo gradient, tự điều chỉnh bước cho từng tọa độ.
+                  <span class="math">lr</span> là tốc độ học.</td>
+                <td><code>config["lr"]</code> và <code>config["reg"]</code>; vòng cập nhật nằm trong
+                  <code>train_bpr</code> sau mỗi batch.</td>
+              </tr>
+              <tr>
+                <td><code>fit</code> / <code>score</code></td>
+                <td><code>fit</code>: học từ dữ liệu train. <code>score</code>: trả điểm cho editor × bài.</td>
+                <td>Interface ở <code>viwiki/api.py</code>; runner gọi <code>fit</code> tại
+                  <code>viwiki/run.py:80</code>, evaluator gọi <code>score</code> tại
+                  <code>viwiki/evaluation.py:132</code>.</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <h3>2.3 Đọc một đoạn code thành lời</h3>
+          <p>Đây là cách nối các ký hiệu trong bảng với đúng biến sẽ gặp khi mở file:</p>
+          <pre><code>U, I = data.train.shape        # U: số editor, I: số bài ứng viên
+R, K = data.train, data.known  # R: cạnh dương; K: cặp đã biết (đừng nhầm hai ma trận)
+rows, cols = R.nonzero()       # rows[e], cols[e] = cặp dương thứ e, duyệt theo hàng
+e = 0
+u, i = int(rows[e]), int(cols[e])          # i là chỉ số bài cục bộ 0..I-1
+j_local = int(bpr_negatives(rng, np.array([u]), K)[0])  # j cục bộ, chắc chắn K[u, j] == 0
+u_node, i_node, j_node = u, U + i, U + j_local          # cộng offset U đúng một lần
+# loss, grad = loss_grad(E, propagate, u_node, i_node, j_node, reg)
+# score cho editor u: self.emb[u] @ self.emb[U:].T  -> vector điểm dài I</code></pre>
+          <p class="muted small">
+            Đọc theo thứ tự khi mở repo: <code>viwiki/api.py</code> (<code>TrainData</code>)
+            → <code>viwiki/data.py:46</code> (<code>load_train</code>)
+            → <code>viwiki/run.py:80</code> (<code>_trial</code>)
+            → <code>viwiki/shared/sampling.py:7</code> (<code>bpr_negatives</code>)
+            → <code>viwiki/shared/bpr.py</code> (chỗ bạn viết)
+            → <code>viwiki/models/bpr_mf.py</code> (chỗ bạn viết).
+          </p>
+
+          <h3>2.4 Một lượt chạy đi qua những đâu?</h3>
+          <ol class="repo-steps">
+            <li>
+              <strong>Nạp dữ liệu train.</strong> <code>load_train(k)</code> ở <code>viwiki/data.py:46</code>
+              đọc <code>dataset/history.npz</code> và văn bản, rồi dựng <code>TrainData</code> ở
+              <code>viwiki/api.py:26</code>. Ở bước này bạn có <code>data.train = R</code>,
+              <code>data.known = K</code>, <code>data.users</code>, <code>data.items</code>.
+              Chỉ dữ liệu train period đi vào đây.
+            </li>
+            <li>
+              <strong>Runner tạo model và gọi <code>fit</code>.</strong> Tại <code>viwiki/run.py:80</code>,
+              runner lấy lớp <code>BPRMF</code> từ <code>MODELS["BPR-MF"]</code> và gọi
+              <code>.fit(data, config)</code>. <code>config</code> gồm <code>dim, epochs, batch_size, lr, reg, seed</code>;
+              seed lấy từ <code>plan["seed"]</code> và được ghép vào mỗi trial.
+            </li>
+            <li>
+              <strong><code>BPRMF.fit</code> gọi trainer.</strong> Trong <code>viwiki/models/bpr_mf.py</code>,
+              <code>fit</code> chuẩn bị toán tử đồng nhất <code>propagate = lambda E: E</code> rồi gọi
+              <code>train_bpr(data.train, data.known, propagate, ...)</code>. Với BPR-MF,
+              <span class="math">Z = E</span>.
+            </li>
+            <li>
+              <strong><code>train_bpr</code> học embedding.</strong> Tạo <code>rng</code>, khởi tạo <code>E</code>.
+              Mỗi epoch: xáo trộn các cạnh dương rồi chia batch. Mỗi batch: sampler trả <span class="math">j</span>
+              cho từng cạnh, cộng offset <span class="math">U</span>, gọi <code>loss_grad</code>, cập nhật
+              <span class="math">E</span> bằng Adam. Hết epoch cuối, trả <code>propagate(E)</code>.
+            </li>
+            <li>
+              <strong>Lưu embedding.</strong> <code>fit</code> gán <code>self.emb = Z</code> kiểu
+              <code>float32</code> shape <code>(U+I, dim)</code>. Runner kiểm tra shape, dtype, giá trị hữu hạn
+              rồi ghi <code>weights.npy</code> cho BPR-MF (<code>viwiki/run.py:98</code>).
+            </li>
+            <li>
+              <strong>Chấm điểm, không học thêm.</strong> Runner gọi <code>benchmark</code> → evaluator gọi
+              <code>model.score(batch)</code> (<code>viwiki/evaluation.py:132</code>), batch 16 editor.
+              <code>score</code> chỉ tính <span class="math">Z_u · Z_{U+i}</span>; evaluator áp mask bài đã biết,
+              xếp hạng giảm dần, rồi tính NDCG/Recall@10, @20.
+            </li>
+            <li>
+              <strong>Validation → chọn cấu hình → test.</strong> Validation dùng để so các cấu hình;
+              <code>select</code> chốt một cấu hình cho từng model; test chạy một lần sau khi chốt.
+              Nhãn và mask của validation/test không bao giờ đi vào <code>fit</code>.
+            </li>
+          </ol>
+
+          <div class="key">
+            <p class="key-title">Đường đọc repo nhanh</p>
+            <p>
+              Đi đúng 6 file: <code>api.py</code> → <code>data.py:load_train</code> → <code>run.py:_trial</code>
+              → <code>sampling.py:bpr_negatives</code> → <code>bpr.py</code> → <code>bpr_mf.py</code>.
+              Mỗi lần gặp ký hiệu lạ, tra bảng 2.1/2.2 trước, rồi mới quay lại công thức ở mục 5.
+            </p>
+          </div>
+        </section>
+
+        <section id="du-lieu">
+          <h2>3. Dữ liệu và mô hình</h2>
+          <p>
+            Trong mỗi tập train, <code>TrainData</code> cho bạn <span class="math">U</span> editor và
+            <span class="math">I</span> bài ứng viên. Chỉ số nội bộ bắt đầu từ 0; ma trận thưa dùng CSR.
+            Bạn chỉ nhận <code>TrainData</code> qua interface, không đọc file hay nhãn tương lai.
+          </p>
+
+          <table>
+            <thead>
+              <tr><th>Ký hiệu</th><th>Trong code</th><th>Ý nghĩa</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="math">U, I</span></td>
+                <td><code>data.train.shape</code></td>
+                <td>Số editor và số bài trong tập train hiện tại.</td>
+              </tr>
+              <tr>
+                <td><span class="math">R</span></td>
+                <td><code>data.train</code> (CSR)</td>
+                <td>Ma trận nhị phân <span class="math">U × I</span>; <span class="math">R<sub>u,i</sub> = 1</span> là cặp đã sửa trong train. Mỗi cạnh dương là một mẫu dương.</td>
+              </tr>
+              <tr>
+                <td><span class="math">K</span></td>
+                <td><code>data.known</code> (CSR)</td>
+                <td>Mask “đã biết”: <span class="math">K<sub>u,j</sub> = 1</span> nếu cặp đã sửa trong train, kể cả cặp bị mất văn bản. Sampler âm loại theo <span class="math">K</span>, không theo <span class="math">R</span>.</td>
+              </tr>
+              <tr>
+                <td><span class="math">E</span></td>
+                <td>mảng <code>float32</code> trong trainer</td>
+                <td>Embedding gốc shape <span class="math">(U + I) × d</span>. Hàng <span class="math">u</span> là editor; hàng <span class="math">U + i</span> là bài. Khởi tạo <span class="math">N(0, 0.05²)</span>.</td>
+              </tr>
+              <tr>
+                <td><span class="math">Z = P(E)</span></td>
+                <td>giá trị trả về của <code>propagate(E)</code></td>
+                <td>Embedding sau biến đổi. Với BPR-MF, <span class="math">P(E) = E</span>; với LightGCN, <span class="math">P</span> là lan truyền trên đồ thị.</td>
+              </tr>
+              <tr>
+                <td><span class="math">self.emb</span></td>
+                <td><code>BPRMF.emb</code></td>
+                <td>Embedding cuối <span class="math">Z</span> sau epoch cuối, kiểu <code>float32[U+I, dim]</code>, dùng cho <code>score</code> và <code>weights.npy</code>.</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="formula center">
+            <span class="label">Điểm của editor u với bài i</span>
+            <span class="eq-line">
+              <span class="math">f(u, i) = Z<sub>u</sub><sup>⊤</sup> Z<sub>U+i</sub> = ∑<sub>k=1</sub><sup>d</sup> Z<sub>u,k</sub> Z<sub>U+i,k</sub></span>
+              <span class="muted">&nbsp;&nbsp;với&nbsp;&nbsp;</span>
+              <span class="math">Z = P(E)</span>
+            </span>
+            <span class="eq-line muted">
+              BPR-MF dùng <span class="math">P(E) = E</span> (như <span class="math">L = 0</span> của LightGCN).
+            </span>
+          </div>
+
+          <div class="key">
+            <p class="key-title">Tách E khỏi Z</p>
+            <p>
+              Trainer luôn giữ embedding gốc <span class="math">E</span>. Mỗi lần tính loss, nó gọi
+              <code>propagate(E)</code> để có <span class="math">Z</span>, tính gradient theo <span class="math">Z</span>,
+              rồi truyền ngược về <span class="math">E</span>. L2 regularization phạt trên <span class="math">E</span> gốc,
+              không phải trên <span class="math">Z</span>. Với BPR-MF thì <span class="math">Z = E</span> nên bạn
+              có thể tạm quên <span class="math">P</span> khi đọc công thức, nhưng đừng bỏ tham số <code>propagate</code>
+              khỏi hai hàm của S4.
+            </p>
+          </div>
+
+          <pre><code># viwiki/shared/bpr.py — hai chữ ký bạn phải giữ đúng
+def loss_grad(ego, propagate, u, i, j, reg) -&gt; tuple[float, np.ndarray]:
+    """i và j đã cộng sẵn offset U. Trả (batch loss, d(loss)/d(ego))."""
+
+def train_bpr(train, known, propagate, *, dim, epochs, batch_size,
+              lr, reg, seed) -&gt; np.ndarray:
+    """Một RNG cho khởi tạo, xáo trộn và lấy mẫu. Trả Z cuối [U+I, dim]."""</code></pre>
+        </section>
+
+        <section id="lay-mau">
+          <h2>4. Lấy mẫu âm</h2>
+          <p>
+            Mỗi bộ ba cần một bài dương <span class="math">i</span> (cạnh của <span class="math">R</span>)
+            và một bài âm <span class="math">j</span> mà editor <span class="math">u</span> chưa từng sửa
+            trong train, tức <span class="math">K<sub>u,j</sub> = 0</span>. Sampler
+            <code>bpr_negatives(rng, users, known)</code> đã được viết sẵn ở
+            <code>viwiki/shared/sampling.py</code>; nhiệm vụ của bạn là gọi đúng chỗ và đúng offset.
+          </p>
+
+          <ol>
+            <li>
+              <strong>Khởi tạo một RNG duy nhất:</strong>
+              <code>rng = np.random.default_rng(seed)</code>, rồi
+              <code>E = rng.normal(0, 0.05, (U + I, dim)).astype(np.float32)</code>.
+              Dùng tiếp chính <code>rng</code> này cho xáo trộn và lấy mẫu — không tạo RNG mới trong vòng lặp.
+            </li>
+            <li>
+              <strong>Mỗi epoch duyệt mỗi cạnh dương đúng một lần:</strong>
+              lấy thứ tự bằng <code>rng.permutation(R.nnz)</code> trên các cặp <code>R.nonzero()</code>,
+              rồi chia thành các batch tối đa <code>batch_size</code> cạnh; giữ cả batch cuối nhỏ hơn.
+            </li>
+            <li>
+              <strong>Mỗi cạnh trong batch rút một âm:</strong>
+              rút đều <span class="math">j</span> từ <span class="math">0…I−1</span>. Nếu trúng
+              <span class="math">K<sub>u,j</sub> = 1</span> thì rút lại vị trí đó cho tới khi ra ngoài
+              <span class="math">K<sub>u</sub></span>. Các bộ ba khác nhau được phép trùng <span class="math">j</span>.
+              Nếu có editor đã biết mọi bài (<code>K</code> hàng đầy), báo lỗi trước khi rút.
+            </li>
+            <li>
+              <strong>Đây là chỉ số bài cục bộ:</strong> <code>bpr_negatives</code> trả <span class="math">j ∈ [0, I)</span>.
+              Cộng <span class="math">U</span> vào cả <span class="math">i</span> và <span class="math">j</span> đúng một lần
+              trước khi gọi <code>loss_grad(u, U + i, U + j)</code>, vì node bài nằm ở các hàng
+              <span class="math">U + i</span> của <span class="math">E</span>.
+            </li>
+          </ol>
+
+          <div class="caution">
+            <p>
+              <strong>Hai lỗi hay gặp.</strong> (1) Dùng <span class="math">R</span> thay cho <span class="math">K</span>
+              khi loại âm: sẽ lấy trúng cặp đã sửa nhưng thiếu văn bản làm “bài âm”. (2) Gọi
+              <code>bpr_negatives</code> với chỉ số editor đã cộng offset hoặc cộng <span class="math">U</span> hai lần;
+              sampler nhận <code>users</code> là chỉ số editor cục bộ <span class="math">0…U−1</span>.
+            </p>
+          </div>
+        </section>
+
+        <section id="loss">
+          <h2>5. Loss và gradient</h2>
+          <p>
+            Xét một batch gồm <span class="math">b</span> bộ ba. Với bộ ba thứ <span class="math">k</span>, đặt
+            <span class="math">Δ<sub>k</sub> = f(u<sub>k</sub>, i<sub>k</sub>) − f(u<sub>k</sub>, j<sub>k</sub>)</span>.
+            Đặc tả của nhóm cộng thêm L2 trên ba embedding gốc tham gia mỗi bộ ba và lấy trung bình theo
+            <span class="math">b</span>:
+          </p>
+
+          <div class="formula">
+            <span class="label">Loss của batch b, với λ = reg</span>
+            <span class="eq-line">
+              <span class="math">
+                L = <span class="frac"><span>1</span><span>b</span></span>
+                ∑<sub>k=1</sub><sup>b</sup> ln(1 + e<sup>−Δ<sub>k</sub></sup>)
+                &nbsp;+&nbsp;
+                <span class="frac"><span>λ</span><span>2b</span></span>
+                ∑<sub>k=1</sub><sup>b</sup>
+                ( ‖E<sub>u<sub>k</sub></sub>‖<sub>2</sub><sup>2</sup>
+                + ‖E<sub>U+i<sub>k</sub></sub>‖<sub>2</sub><sup>2</sup>
+                + ‖E<sub>U+j<sub>k</sub></sub>‖<sub>2</sub><sup>2</sup> )
+              </span>
+            </span>
+          </div>
+
+          <p>
+            Đạo hàm của phần xếp hạng theo <span class="math">Δ</span> là
+            <span class="math">−σ(−Δ)</span>. Đặt
+          </p>
+          <div class="formula center">
+            <span class="math">
+              s<sub>k</sub> = <span class="frac"><span>−σ(−Δ<sub>k</sub>)</span><span>b</span></span>
+            </span>
+          </div>
+
+          <p>
+            Với <span class="math">x = Z<sub>u<sub>k</sub></sub></span>,
+            <span class="math">y = Z<sub>U+i<sub>k</sub></sub></span>,
+            <span class="math">z = Z<sub>U+j<sub>k</sub></sub></span>, gom toàn bộ batch ta được:
+          </p>
+
+          <div class="formula">
+            <span class="label">Gradient theo Z, rồi truyền về E</span>
+            <span class="eq-line math">
+              g<sub>Z</sub>[u<sub>k</sub>] &nbsp;+=&nbsp; s<sub>k</sub> · (y<sub>k</sub> − z<sub>k</sub>)
+            </span>
+            <span class="eq-line math">
+              g<sub>Z</sub>[U + i<sub>k</sub>] &nbsp;+=&nbsp; s<sub>k</sub> · x<sub>k</sub>
+            </span>
+            <span class="eq-line math">
+              g<sub>Z</sub>[U + j<sub>k</sub>] &nbsp;+=&nbsp; −s<sub>k</sub> · x<sub>k</sub>
+            </span>
+            <span class="eq-line">
+              <span class="math">g<sub>E</sub> = P<sup>⊤</sup>(g<sub>Z</sub>) + <span class="frac"><span>λ</span><span>b</span></span> · (cộng E<sub>v</sub> vào hàng v cho mỗi lần v xuất hiện)</span>
+            </span>
+          </div>
+
+          <ul>
+            <li>
+              <strong>Dấu của <span class="math">s<sub>k</sub></span>:</strong> <span class="math">s<sub>k</sub> &lt; 0</span>.
+              Bước gradient descent trên <span class="math">y</span> đi theo <span class="math">−g = |s|x</span>
+              (kéo bài dương về phía editor), còn trên <span class="math">z</span> đi theo <span class="math">+|s|x</span>
+              (đẩy bài âm ra xa). Đó là lý do dấu của ba dòng phía trên khác nhau.
+            </li>
+            <li>
+              <strong>Normalize theo b:</strong> mỗi <span class="math">s<sub>k</sub></span> đã chia <span class="math">b</span>;
+              phần L2 cũng chia <span class="math">2b</span> và gradient L2 chia <span class="math">b</span>.
+              Nếu một nút lặp nhiều lần trong batch (cùng editor, cùng bài dương, hoặc cùng bài âm),
+              các đóng góp phải <strong>cộng dồn</strong>, kể cả L2 — dùng <code>np.add.at</code>, không gán đè.
+            </li>
+            <li>
+              <strong>Truyền ngược qua P:</strong> <span class="math">P</span> là toán tử tuyến tính đối xứng nên
+              <span class="math">P<sup>⊤</sup> = P</span>. Với BPR-MF, <span class="math">P</span> là ánh xạ đồng nhất,
+              nên <span class="math">g<sub>E</sub> = g<sub>Z</sub></span> cộng phần L2.
+            </li>
+            <li>
+              <strong>Ổn định số học:</strong> đặc tả yêu cầu dùng <code>np.logaddexp(0, -Delta)</code>
+              để tính <span class="math">ln(1 + e<sup>−Δ</sup>)</span>, tránh <code>exp</code> tràn khi
+              <span class="math">Δ</span> rất âm. Cộng loss theo batch, trả về số vô hướng Python/NumPy
+              và mảng gradient cùng shape với <code>ego</code>.
+            </li>
+          </ul>
+
+          <div class="grid2">
+            <div class="card">
+              <h3>Kiểm tra nhanh bằng tay</h3>
+              <p>
+                Nếu batch chỉ có một bộ ba, <span class="math">b = 1</span>. Khi <span class="math">Δ = 0</span>
+                thì <span class="math">σ(0) = 0.5</span>, nên <span class="math">s = −0.5</span> và loss xếp hạng là
+                <span class="math">ln 2 ≈ 0.693</span>. Mô phỏng bên dưới bắt đầu quanh giá trị này.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Vì sao cần finite difference</h3>
+              <p>
+                Tiêu chí S4 yêu cầu so gradient với sai phân hữu hạn trên batch <em>có nút lặp</em>.
+                Chỉ khi cộng dồn đúng bằng <code>np.add.at</code> và tính L2 theo từng lần xuất hiện thì
+                gradient mới khớp sai phân.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section id="adam">
+          <h2>6. Adam và vòng lặp train</h2>
+          <p>
+            Sau mỗi batch, cập nhật <strong>toàn bộ</strong> embedding <span class="math">E</span> bằng Adam
+            với hai moment <span class="math">m, v</span> khởi tạo bằng 0. Đặc tả cố định
+            <span class="math">β<sub>1</sub> = 0.9</span>, <span class="math">β<sub>2</sub> = 0.999</span>,
+            <span class="math">ε = 10<sup>−8</sup></span>; bước <span class="math">t</span> bắt đầu từ 1 và
+            tăng liên tục qua các epoch. <span class="math">α</span> là <code>lr</code>, gradient <span class="math">g = g<sub>E</sub></span>.
+          </p>
+
+          <div class="formula">
+            <span class="label">Adam cho bước t</span>
+            <span class="eq-line math">m ← β<sub>1</sub> m + (1 − β<sub>1</sub>) g</span>
+            <span class="eq-line math">v ← β<sub>2</sub> v + (1 − β<sub>2</sub>) g<sup>2</sup></span>
+            <span class="eq-line math">
+              E ← E − α · <span class="frac"><span>m / (1 − β<sub>1</sub><sup>t</sup>)</span><span>√(v / (1 − β<sub>2</sub><sup>t</sup>)) + ε</span></span>
+            </span>
+          </div>
+
+          <ol>
+            <li>Tạo <code>rng</code> một lần; khởi tạo <code>E = rng.normal(0, 0.05, (U+I, dim)).astype(np.float32)</code>; tạo <code>m</code>, <code>v</code> cùng shape, kiểu <code>float32</code>.</li>
+            <li>Lặp <code>epochs</code> lượt: mỗi lượt lấy <code>order = rng.permutation(R.nnz)</code>, duyệt các batch <code>batch_size</code> cạnh (batch cuối có thể thiếu).</li>
+            <li>
+              Trong mỗi batch: gọi <code>bpr_negatives</code> với <code>users</code> cục bộ của batch, cộng
+              <span class="math">U</span> vào <span class="math">i</span> và <span class="math">j</span>, gọi
+              <code>loss, grad = loss_grad(E, propagate, u_node, i_node, j_node, reg)</code>,
+              rồi cập nhật Adam cho <code>E</code>.
+            </li>
+            <li>
+              Sau lần cập nhật cuối cùng, tính lại <code>Z = propagate(E)</code>, lưu vào
+              <code>self.emb</code> (BPR-MF) và dùng <span class="math">Z</span> để chấm điểm:
+              <code>score(user_indices)</code> trả mảng hữu hạn shape <code>(B, I)</code> bằng
+              <code>self.emb[user_indices] @ self.emb[U:].T</code>. Không tự loại bài đã sửa trong
+              <code>score</code>; evaluator làm việc mask sau.
+            </li>
+          </ol>
+
+          <div class="caution">
+            <p>
+              Đừng quên lưu <span class="math">U</span> (hoặc tách <code>emb_users</code> / <code>emb_items</code>)
+              trong <code>BPRMF.fit</code>: <code>score</code> cần biết hàng bài bắt đầu ở <span class="math">U</span>.
+              Đây cũng là lỗi mà tiêu chí M3 nhắc tới: “kiểm tra offset U và tính lại điểm từ Z”.
+            </p>
+          </div>
+        </section>
+
+        <section id="mo-phong">
+          <h2>7. Mô phỏng tương tác</h2>
+          <p>
+            Khung dưới đây chạy đúng vòng lặp vừa đọc trên dữ liệu tí hon
+            <span class="math">U = 4, I = 6, d = 2</span>: khởi tạo <span class="math">N(0, 0.05²)</span>,
+            một RNG, xáo trộn cạnh, lấy mẫu âm ngoài <span class="math">K</span>, loss, gradient, Adam.
+            Ma trận <span class="math">K</span> cố ý có thêm cặp <span class="math">(u0, i5)</span> không nằm trong
+            <span class="math">R</span> (đã sửa nhưng mất văn bản): nó vẫn bị cấm làm mẫu âm.
+          </p>
+
+          <div class="sim" data-bpr-sim>
+            <div class="sim-top">
+              <h3>BPR-MF toy lab</h3>
+              <span class="sim-status" id="sim-status" aria-live="polite"></span>
+            </div>
+            <div class="sim-body">
+              <div class="sim-controls">
+                <div class="field">
+                  <label for="sim-seed">seed</label>
+                  <input id="sim-seed" type="number" value="7" min="0" max="99999" step="1">
+                </div>
+                <div class="field">
+                  <label for="sim-epochs">epochs <output data-out="epochs">12</output></label>
+                  <input id="sim-epochs" type="range" value="12" min="1" max="40" step="1">
+                </div>
+                <div class="field">
+                  <label for="sim-batch">batch_size <output data-out="batch">3</output></label>
+                  <input id="sim-batch" type="range" value="3" min="1" max="9" step="1">
+                </div>
+                <div class="field">
+                  <label for="sim-lr">lr <output data-out="lr">0.05</output></label>
+                  <input id="sim-lr" type="range" value="0.05" min="0.01" max="0.20" step="0.01">
+                </div>
+                <div class="field">
+                  <label for="sim-reg">reg <output data-out="reg">0.005</output></label>
+                  <input id="sim-reg" type="range" value="0.005" min="0" max="0.05" step="0.001">
+                </div>
+              </div>
+
+              <div class="sim-buttons">
+                <button type="button" class="btn primary" id="sim-step">Bước 1 batch</button>
+                <button type="button" class="btn" id="sim-play" aria-pressed="false">Chạy chậm</button>
+                <button type="button" class="btn" id="sim-finish">Chạy hết</button>
+                <button type="button" class="btn ghost" id="sim-reset">Đặt lại</button>
+                <span class="muted small">dim cố định bằng 2 để vẽ; đổi tham số sẽ khởi động lại.</span>
+              </div>
+
+              <div class="sim-viz">
+                <div class="viz-card">
+                  <h4>Không gian embedding (d = 2)</h4>
+                  <svg id="emb-svg" class="embed-svg" viewBox="0 0 400 320" role="img" aria-label="Đồ thị embedding 2 chiều của editor và bài"></svg>
+                  <div class="legend">
+                    <span><i class="c-ed"></i>editor u</span>
+                    <span><i class="sq c-it"></i>bài i</span>
+                    <span><i class="sq c-neg"></i>j đang xem</span>
+                    <span><i class="c-line-pos"></i>cặp dương (u, i)</span>
+                    <span><i class="c-line-neg"></i>cặp âm (u, j)</span>
+                  </div>
+                </div>
+
+                <div class="viz-card inspector">
+                  <h4>Soi một bộ ba hiện tại</h4>
+                  <div class="triple-selects">
+                    <div>
+                      <label for="ins-u">editor u</label>
+                      <select id="ins-u"></select>
+                    </div>
+                    <div>
+                      <label for="ins-i">dương i</label>
+                      <select id="ins-i"></select>
+                    </div>
+                    <div>
+                      <label for="ins-j">âm j</label>
+                      <select id="ins-j"></select>
+                    </div>
+                  </div>
+                  <div class="readout" id="ins-readout" aria-live="polite"></div>
+                </div>
+
+                <div class="viz-card">
+                  <h4>Loss toàn batch theo bước</h4>
+                  <svg id="loss-svg" class="loss-svg" viewBox="0 0 360 150" role="img" aria-label="Biểu đồ loss theo batch"></svg>
+                </div>
+
+                <div class="viz-card">
+                  <h4>Batch gần nhất</h4>
+                  <div class="batch-readout" id="batch-readout"></div>
+                </div>
+
+                <div class="viz-card span2">
+                  <h4>Bảng điểm f(u, i) = Z<sub>u</sub> · Z<sub>U+i</sub></h4>
+                  <div class="score-wrap">
+                    <table class="scores">
+                      <thead>
+                        <tr>
+                          <th scope="col">u \ i</th>
+                          <th scope="col">i0</th><th scope="col">i1</th><th scope="col">i2</th>
+                          <th scope="col">i3</th><th scope="col">i4</th><th scope="col">i5</th>
+                        </tr>
+                      </thead>
+                      <tbody id="score-body"></tbody>
+                    </table>
+                  </div>
+                  <div class="legend">
+                    <span><i class="sq c-it"></i>f dương đang soi</span>
+                    <span><i class="sq c-neg"></i>f âm đang soi</span>
+                    <span>ô xám “K” = cặp đã biết (K = 1), không được lấy làm âm</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <p class="muted small">
+            Đây là bản mô phỏng của JS, không gọi NumPy: nó mô phỏng đúng công thức nhưng dãy số RNG khác
+            với <code>default_rng</code>, nên đừng đem số cụ thể ở đây so với log thật. Muốn thấy tác động:
+            bấm “Bước 1 batch” một vài lần rồi đổi <code>u, i, j</code> để soi <span class="math">Δ</span>;
+            thử <code>reg = 0</code> so với <code>reg = 0.05</code>, hoặc giảm <code>lr</code> xuống 0.01 để loss
+            giảm chậm hơn.
+          </p>
+        </section>
+
+        <section id="vi-tri-code">
+          <h2>8. Vị trí trong code và nhiệm vụ của bạn</h2>
+          <p>
+            Toàn bộ năm model đi qua cùng interface. Hiện cả năm model và <code>viwiki/shared/bpr.py</code>
+            còn là skeleton: gọi <code>fit</code> hoặc <code>score</code> sẽ gặp <code>NotImplementedError</code>
+            kèm mã task; sampler S3 đã có sẵn. Bạn chỉ cần chạm vào hai file của mình và gọi sampler đã có;
+            các file còn lại để đọc hiểu hoặc kiểm tra tích hợp.
+          </p>
+
+          <table>
+            <thead>
+              <tr><th>Việc</th><th>File và hàm</th><th>Bạn cần biết</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Dữ liệu &amp; interface</td>
+                <td><code>viwiki/api.py</code>: <code>TrainData</code>, <code>Config</code></td>
+                <td><code>train</code>, <code>known</code>, <code>last</code> là ma trận thưa chỉ đọc; <code>fit</code> nhận <code>config</code> gồm <code>dim, epochs, batch_size, lr, reg</code> và <code>seed</code>.</td>
+              </tr>
+              <tr>
+                <td>Sampler (S3, đã có)</td>
+                <td><code>viwiki/shared/sampling.py</code>: <code>bpr_negatives</code></td>
+                <td>Nhận <code>rng</code>, <code>users</code> cục bộ và <code>known</code>; trả <span class="math">j</span> cục bộ ngoài <span class="math">K<sub>u</sub></span>; ném <code>ValueError("No unseen items")</code> nếu hàng <span class="math">K</span> đầy.</td>
+              </tr>
+              <tr>
+                <td>Loss &amp; gradient (S4)</td>
+                <td><code>viwiki/shared/bpr.py</code>: <code>loss_grad</code></td>
+                <td>Nhận <code>ego</code>, <code>propagate</code>, <code>u</code>, <code>i</code>, <code>j</code> đã cộng offset, <code>reg</code>; trả <code>(loss, grad_ego)</code>. Dùng <code>logaddexp</code>, <code>add.at</code>, cộng L2 theo từng lần xuất hiện.</td>
+              </tr>
+              <tr>
+                <td>Trainer (S4)</td>
+                <td><code>viwiki/shared/bpr.py</code>: <code>train_bpr</code></td>
+                <td>Một RNG cho khởi tạo + xáo trộn + lấy mẫu; chia batch giữ batch cuối; Adam trên toàn bộ <code>E</code>; trả <code>propagate(E)</code> sau lần cập nhật cuối.</td>
+              </tr>
+              <tr>
+                <td>Model (M3)</td>
+                <td><code>viwiki/models/bpr_mf.py</code>: <code>BPRMF.fit</code>, <code>score</code></td>
+                <td>Gọi <code>train_bpr</code> với <span class="math">P(E) = E</span>; lưu <code>self.emb</code> <code>float32[U+I, dim]</code>; nhớ <span class="math">U</span>; <code>score</code> trả điểm hữu hạn shape <code>(B, I)</code>, nhất quán khi đổi thứ tự/kích thước batch.</td>
+              </tr>
+              <tr>
+                <td>Đăng ký &amp; runner</td>
+                <td><code>viwiki/models/__init__.py</code>, <code>viwiki/run.py</code></td>
+                <td>“BPR-MF” đã được ánh xạ tới <code>BPRMF</code>; runner lưu <code>weights.npy</code> cho BPR-MF và LightGCN, đồng thời tính <code>fit_seconds</code>.</td>
+              </tr>
+              <tr>
+                <td>Lan truyền (M5)</td>
+                <td><code>viwiki/models/lightgcn.py</code></td>
+                <td>Dùng chung <code>train_bpr</code>; khác ở <code>propagate</code> (lan truyền đồ thị nhiều tầng thay vì đồng nhất). Đừng hard-code <span class="math">P</span> trong trainer.</td>
+              </tr>
+              <tr>
+                <td>Đặc tả &amp; test</td>
+                <td><code>docs/spec.md</code>, <code>docs/architecture.md</code>, <code>TASKS.md</code>, <code>tests/</code></td>
+                <td>Đọc <code>docs/spec.md#bpr-mf-và-lightgcn</code> và mục S4/M3 trong <code>TASKS.md</code>. Sampler đã được kiểm ở <code>tests/test_data.py</code>; bạn viết test cho S4/M3 theo tiêu chí task.</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="grid2">
+            <div class="card">
+              <h3>S4 — <code>viwiki/shared/bpr.py</code></h3>
+              <ul>
+                <li><code>loss_grad</code> khớp sai phân hữu hạn trên batch có nút lặp.</li>
+                <li>Khởi tạo theo seed; thứ tự bộ ba đúng thứ tự xáo trộn; batch cuối giữ lại.</li>
+                <li>Adam chạy qua hai epoch với bước <span class="math">t</span> liên tục; trả <span class="math">Z</span> sau cập nhật cuối.</li>
+              </ul>
+            </div>
+            <div class="card">
+              <h3>M3 — <code>viwiki/models/bpr_mf.py</code></h3>
+              <ul>
+                <li><code>fit</code> nhận <code>TrainData</code> và <code>config</code>, trả <code>self</code>; lưu <code>self.emb</code>.</li>
+                <li><code>score</code> nhận mảng chỉ số editor 1-D, trả <code>(B, I)</code>; kiểm tra offset <span class="math">U</span>.</li>
+                <li>Tính lại điểm từ <code>self.emb</code>; điểm hữu hạn; cùng cấu hình + seed cho kết quả lặp lại.</li>
+              </ul>
+            </div>
+          </div>
+
+          <p class="muted small">
+            Tra cứu nhanh công thức và danh sách lỗi cần tránh: <a href="../reference/bpr-cheatsheet.html">cheat sheet BPR-MF</a>.
+          </p>
+        </section>
+
+        <section id="kiem-tra">
+          <h2>9. Kiểm tra nhanh</h2>
+          <p class="muted">
+            Chọn đáp án để nhận phản hồi ngay. <span data-quiz-progress aria-live="polite"></span>
+          </p>
+
+          <div class="quiz" data-quiz data-explanation="Sampler chỉ loại các bài trong known K_u; bài dương lấy từ các cạnh của R, bài âm phải nằm ngoài K_u.">
+            <p class="quiz-q">1. Một bộ ba (u, i, j) trong BPR hợp lệ khi nào?</p>
+            <div class="quiz-options" role="group" aria-label="Lựa chọn cho câu 1">
+              <button type="button" class="quiz-option" data-correct="false">i ngoài R_u, j ngoài K_u</button>
+              <button type="button" class="quiz-option" data-correct="true">i thuộc R_u, j ngoài K_u</button>
+              <button type="button" class="quiz-option" data-correct="false">i thuộc R_u, j thuộc K_u</button>
+            </div>
+            <p class="quiz-feedback" aria-live="polite"></p>
+          </div>
+
+          <div class="quiz" data-quiz data-explanation="Công thức phạt E gốc, và gradient cộng λE_v/b mỗi lần nút v xuất hiện trong batch, kể cả khi lặp.">
+            <p class="quiz-q">2. Chuẩn L2 trong loss BPR phạt embedding nào?</p>
+            <div class="quiz-options" role="group" aria-label="Lựa chọn cho câu 2">
+              <button type="button" class="quiz-option" data-correct="false">Z cuối, mỗi lần nút xuất hiện</button>
+              <button type="button" class="quiz-option" data-correct="false">E gốc, mỗi epoch một lần</button>
+              <button type="button" class="quiz-option" data-correct="true">E gốc, mỗi lần nút xuất hiện</button>
+            </div>
+            <p class="quiz-feedback" aria-live="polite"></p>
+          </div>
+
+          <div class="quiz" data-quiz data-explanation="Δ tăng làm −Δ giảm, log(1 + e^(−Δ)) giảm; mô hình càng ưa i hơn j.">
+            <p class="quiz-q">3. Khi tăng Δ = f(u, i) − f(u, j), loss xếp hạng thay đổi thế nào?</p>
+            <div class="quiz-options" role="group" aria-label="Lựa chọn cho câu 3">
+              <button type="button" class="quiz-option" data-correct="true">loss giảm, xác suất thích i tăng</button>
+              <button type="button" class="quiz-option" data-correct="false">loss tăng, xác suất thích i tăng</button>
+              <button type="button" class="quiz-option" data-correct="false">loss giảm, xác suất thích i giảm</button>
+            </div>
+            <p class="quiz-feedback" aria-live="polite"></p>
+          </div>
+
+          <div class="quiz" data-quiz data-explanation="K_u là các cặp đã biết trong train, gồm cả cặp thiếu văn bản; âm được rút lại cho tới khi ra ngoài K_u.">
+            <p class="quiz-q">4. Vì sao sampler rút lại khi trúng một bài trong K_u?</p>
+            <div class="quiz-options" role="group" aria-label="Lựa chọn cho câu 4">
+              <button type="button" class="quiz-option" data-correct="false">để j khác dương i của u</button>
+              <button type="button" class="quiz-option" data-correct="true">để j không nằm trong K_u</button>
+              <button type="button" class="quiz-option" data-correct="false">để j không trùng cạnh của u</button>
+            </div>
+            <p class="quiz-feedback" aria-live="polite"></p>
+          </div>
+        </section>
+
+        <section id="nguon">
+          <h2>10. Nguồn và bước tiếp</h2>
+          <p>
+            Những gì trong bài này lấy từ đặc tả của nhóm và hai paper gốc. Khi code thật mâu thuẫn với
+            bài giảng, <code>docs/spec.md</code> là nguồn chuẩn để nhóm review.
+          </p>
+          <ul class="sources">
+            <li>
+              <a href="https://arxiv.org/abs/1205.2618">Rendle, Freudenthaler, Gantner &amp; Schmidt-Thieme (2009), “BPR: Bayesian Personalized Ranking from Implicit Feedback”</a>
+              — định nghĩa BPR-Opt và cách học xếp hạng theo cặp dương–âm. Đọc mục 2–3 để thấy gốc của
+              <span class="math">ln(1 + e<sup>−Δ</sup>)</span>.
+            </li>
+            <li>
+              <a href="https://arxiv.org/abs/1412.6980">Kingma &amp; Ba (2015), “Adam: A Method for Stochastic Optimization”</a>
+              — công thức Adam, bias correction và bộ siêu tham số mặc định.
+            </li>
+            <li>
+              <a href="../docs/spec.md">Đặc tả dự án: <code>docs/spec.md</code></a> — mục “BPR-MF và LightGCN”,
+              “Batch và negative sampling”, “Loss và gradient”, “Adam”. Đây là nơi quy định chi tiết
+              triển khai của nhóm.
+            </li>
+            <li>
+              <a href="../docs/architecture.md">Kiến trúc và thực nghiệm: <code>docs/architecture.md</code></a> — interface
+              <code>fit</code>/<code>score</code>, vai trò của <code>known</code>, <code>self.emb</code> và <code>weights.npy</code>.
+            </li>
+            <li>
+              Mã nguồn liên quan: <a href="../viwiki/shared/bpr.py"><code>viwiki/shared/bpr.py</code></a>,
+              <a href="../viwiki/shared/sampling.py"><code>viwiki/shared/sampling.py</code></a>,
+              <a href="../viwiki/models/bpr_mf.py"><code>viwiki/models/bpr_mf.py</code></a>.
+            </li>
+          </ul>
+
+          <div class="key">
+            <p class="key-title">Bạn hỏi tiếp được ngay</p>
+            <p>
+              Tôi là giáo viên của bạn trong workspace này: nếu có bước nào chưa rõ, hỏi lại và mình sẽ
+              soi đúng đoạn code hoặc công thức đó. Gợi ý bước tiếp theo: tự viết nháp <code>loss_grad</code>
+              rồi nhờ tôi đối chiếu với sai phân hữu hạn, sau đó thử viết <code>train_bpr</code> và
+              <code>BPRMF</code> từng bước.
+            </p>
+          </div>
+
+          <div class="next-links">
+            <a href="../reference/bpr-cheatsheet.html">Mở cheat sheet BPR-MF (in được)</a>
+            <a href="#vi-sao">Quay lại đầu bài</a>
+          </div>
+        </section>
+
+        <footer class="lesson-footer">
+          <p>
+            Bài 1 trong workspace học tập của Thuận Phát. Bạn có thể xem lại
+            <a href="../MISSION.md">mục tiêu học</a> và
+            <a href="../RESOURCES.md">danh sách nguồn</a>.
+            Phát hiện chỗ đặc tả và bài giảng lệch nhau, ghi lại để nhóm review trước khi sửa giao thức.
+          </p>
+        </footer>
+      </article>
+    </div>
+  </div>
+
+  <script src="../assets/quiz.js"></script>
+  <script src="../assets/bpr-core.js"></script>
+  <script src="../assets/bpr-sim.js"></script>
+</body>
+</html>

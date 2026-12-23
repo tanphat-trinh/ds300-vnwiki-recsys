@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cheat sheet BPR-MF — DS300</title>
+  <link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body class="reference">
+  <div class="wrap">
+    <header class="site-header">
+      <p class="doc-back"><a href="overview.html">← Bức tranh tổng quan</a></p>
+      <p class="project-line">DS300 · Tra cứu nhanh cho Thuận Phát (S4 + M3)</p>
+      <h1>BPR-MF cheat sheet</h1>
+      <p class="subtitle">
+        Công thức, vòng lặp, vị trí code và các lỗi cần tránh. Bản in gọn để tra nhanh.
+      </p>
+    </header>
+
+    <div class="layout">
+      <article>
+        <section>
+          <h2>Dữ liệu và mô hình</h2>
+          <table>
+            <tbody>
+              <tr><td><span class="math">R</span></td><td><code>data.train</code>, CSR nhị phân <span class="math">U × I</span>; cạnh <span class="math">(u, i)</span> là mẫu dương.</td></tr>
+              <tr><td><span class="math">K</span></td><td><code>data.known</code>, CSR nhị phân; gồm cả cặp train mất văn bản. Âm phải có <span class="math">K<sub>u,j</sub> = 0</span>.</td></tr>
+              <tr><td><span class="math">E</span></td><td><code>float32[(U+I), d]</code>, hàng <span class="math">u</span> là editor, hàng <span class="math">U+i</span> là bài; khởi tạo <span class="math">N(0, 0.05²)</span>.</td></tr>
+              <tr><td><span class="math">Z</span></td><td><span class="math">Z = P(E)</span>; BPR-MF: <span class="math">P(E) = E</span>; LightGCN khác ở <span class="math">P</span>.</td></tr>
+              <tr><td><span class="math">f</span></td><td><span class="math">f(u, i) = Z<sub>u</sub><sup>⊤</sup> Z<sub>U+i</sub></span>.</td></tr>
+            </tbody>
+          </table>
+
+          <div class="formula">
+            <span class="label">Một bộ ba và loss xếp hạng</span>
+            <span class="eq-line math">Δ = f(u, i) − f(u, j) = Z<sub>u</sub><sup>⊤</sup>(Z<sub>U+i</sub> − Z<sub>U+j</sub>)</span>
+            <span class="eq-line math">ℓ = ln(1 + e<sup>−Δ</sup>) = −ln σ(Δ)</span>
+          </div>
+
+          <div class="formula">
+            <span class="label">Loss batch b, λ = reg</span>
+            <span class="eq-line math">
+              L = <span class="frac"><span>1</span><span>b</span></span> ∑<sub>k=1</sub><sup>b</sup> ln(1 + e<sup>−Δ<sub>k</sub></sup>)
+              + <span class="frac"><span>λ</span><span>2b</span></span> ∑<sub>k=1</sub><sup>b</sup>
+              (‖E<sub>u<sub>k</sub></sub>‖<sub>2</sub><sup>2</sup> + ‖E<sub>U+i<sub>k</sub></sub>‖<sub>2</sub><sup>2</sup> + ‖E<sub>U+j<sub>k</sub></sub>‖<sub>2</sub><sup>2</sup>)
+            </span>
+          </div>
+
+          <div class="formula">
+            <span class="label">Gradient</span>
+            <span class="eq-line math">s<sub>k</sub> = −σ(−Δ<sub>k</sub>) / b</span>
+            <span class="eq-line math">g<sub>Z</sub>[u<sub>k</sub>] += s<sub>k</sub>(y<sub>k</sub> − z<sub>k</sub>), &nbsp; g<sub>Z</sub>[U+i<sub>k</sub>] += s<sub>k</sub>x<sub>k</sub>, &nbsp; g<sub>Z</sub>[U+j<sub>k</sub>] += −s<sub>k</sub>x<sub>k</sub></span>
+            <span class="eq-line math">g<sub>E</sub> = P<sup>⊤</sup>(g<sub>Z</sub>) + (λ/b) · (cộng E<sub>v</sub> cho mỗi lần nút v xuất hiện)</span>
+          </div>
+
+          <div class="formula">
+            <span class="label">Adam — α = lr, β₁ = 0.9, β₂ = 0.999, ε = 1e−8, t tăng liên tục</span>
+            <span class="eq-line math">m ← β₁m + (1 − β₁)g, &nbsp;&nbsp; v ← β₂v + (1 − β₂)g²</span>
+            <span class="eq-line math">E ← E − α · (m/(1 − β₁<sup>t</sup>)) / (√(v/(1 − β₂<sup>t</sup>)) + ε)</span>
+          </div>
+        </section>
+
+        <section>
+          <h2>Vòng lặp train</h2>
+          <ol>
+            <li><code>rng = np.random.default_rng(seed)</code>; <code>E = rng.normal(0, 0.05, (U+I, dim)).astype(np.float32)</code>; <code>m = v = 0</code>.</li>
+            <li>Mỗi epoch: <code>order = rng.permutation(R.nnz)</code> trên <code>R.nonzero()</code>; chia batch <code>batch_size</code>, giữ batch cuối.</li>
+            <li>Mỗi batch: <code>bpr_negatives(rng, users, known)</code> trả <span class="math">j</span> cục bộ; cộng <span class="math">U</span> vào <span class="math">i, j</span> đúng một lần.</li>
+            <li><code>loss, grad = loss_grad(E, propagate, u, U+i, U+j, reg)</code>; Adam cập nhật toàn bộ <code>E</code>.</li>
+            <li>Hết epoch cuối: <code>Z = propagate(E)</code>; <code>self.emb = Z</code>; thành công.</li>
+          </ol>
+        </section>
+
+        <section>
+          <h2>Code map</h2>
+          <table>
+            <thead><tr><th>Việc</th><th>File</th></tr></thead>
+            <tbody>
+              <tr><td>Loss gradient (S4)</td><td><code>viwiki/shared/bpr.py:loss_grad</code></td></tr>
+              <tr><td>Trainer (S4)</td><td><code>viwiki/shared/bpr.py:train_bpr</code></td></tr>
+              <tr><td>Sampler (S3, đã có)</td><td><code>viwiki/shared/sampling.py:bpr_negatives</code></td></tr>
+              <tr><td>Model (M3)</td><td><code>viwiki/models/bpr_mf.py:BPRMF</code></td></tr>
+              <tr><td>Đăng ký model</td><td><code>viwiki/models/__init__.py</code></td></tr>
+              <tr><td>Đặc tả</td><td><code>docs/spec.md</code> mục “BPR-MF và LightGCN”, “Loss và gradient”</td></tr>
+              <tr><td>Interface</td><td><code>docs/architecture.md</code>; <code>viwiki/api.py</code></td></tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section>
+          <h2>Lỗi cần tránh</h2>
+          <ul class="pitfalls">
+            <li><strong>Lấy âm theo R thay vì K.</strong> Phải loại mọi <span class="math">K<sub>u,j</sub> = 1</span>.</li>
+            <li><strong>Quên hoặc cộng hai lần offset U.</strong> Sampler trả chỉ số bài cục bộ; cộng <span class="math">U</span> đúng một lần trước <code>loss_grad</code>.</li>
+            <li><strong>Không cộng dồn khi nút lặp.</strong> Dùng <code>np.add.at</code>; L2 cũng cộng <span class="math">λE<sub>v</sub>/b</span> mỗi lần xuất hiện.</li>
+            <li><strong>Phạt L2 trên Z thay vì E.</strong> Regularization dùng embedding gốc <code>ego</code>.</li>
+            <li><strong>Quên truyền ngược P.</strong> <span class="math">g<sub>E</sub> = P<sup>⊤</sup>(g<sub>Z</sub>)</span>; <span class="math">P</span> đối xứng nên dùng lại <code>propagate</code>.</li>
+            <li><strong>Đặt lại RNG hoặc t mỗi epoch.</strong> Một RNG xuyên suốt; <span class="math">t</span> của Adam tăng liên tục qua các epoch.</li>
+            <li><strong>Lưu nhầm shape/offset.</strong> <code>self.emb</code> là <code>float32[U+I, dim]</code>; <code>score</code> dùng hàng bài bắt đầu từ <span class="math">U</span>.</li>
+            <li><strong>Tính log(1 + e<sup>−Δ</sup>) trực tiếp.</strong> Dùng <code>np.logaddexp(0, -Delta)</code>.</li>
+          </ul>
+        </section>
+
+        <footer class="lesson-footer">
+          <p>
+            Bài đầy đủ có mô phỏng: <a href="../lessons/0001-bpr-mf.html">lessons/0001-bpr-mf.html</a>.
+            Nguồn gốc: <a href="https://arxiv.org/abs/1205.2618">BPR, Rendle et al. (2009)</a>;
+            <a href="https://arxiv.org/abs/1412.6980">Adam, Kingma &amp; Ba (2015)</a>;
+            <a href="../docs/spec.md">docs/spec.md</a>.
+          </p>
+        </footer>
+      </article>
+    </div>
+  </div>
+</body>
+</html>

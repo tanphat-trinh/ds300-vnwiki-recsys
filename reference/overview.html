@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bức tranh tổng quan — DS300 VNWiki recsys</title>
+  <link rel="stylesheet" href="../assets/lesson.css">
+  <link rel="stylesheet" href="../assets/overview.css">
+</head>
+<body class="overview">
+  <div class="wrap">
+    <header class="site-header">
+      <p class="doc-back">
+        <a href="../lessons/0001-bpr-mf.html">Bài học BPR-MF →</a>
+        <span aria-hidden="true"> · </span>
+        <a href="bpr-cheatsheet.html">Cheat sheet</a>
+      </p>
+      <p class="project-line">DS300 · Tài liệu định hướng · đọc khoảng 4 phút</p>
+      <h1>Bức tranh tổng quan</h1>
+      <p class="subtitle">
+        Gợi ý bài viết cho editor Wikipedia tiếng Việt: bài toán, năm model, cách chấm
+        và đúng chỗ bạn phụ trách.
+      </p>
+      <div class="role-strip" aria-label="Phân công các model trong nhóm">
+        <span class="role-chip">Item (Vũ) <span class="tag">M1</span></span>
+        <span class="role-chip">Content (Trọng Phát) <span class="tag">M2</span></span>
+        <span class="role-chip active" aria-current="true">BPR (Thuận Phát, bạn) <span class="tag">S4 + M3</span></span>
+        <span class="role-chip">LinearSVM (Tiến Phát) <span class="tag">M4</span></span>
+      </div>
+    </header>
+
+    <main class="overview-main">
+      <section class="overview-opening" id="mo-dau">
+        <p class="thesis">
+          Từ lịch sử sửa Wikipedia, xếp hạng những bài một editor
+          <strong>có thể sửa tiếp theo</strong> trong kỳ tới — rồi đo bằng hành vi thật của kỳ đó.
+        </p>
+
+        <div class="periods" aria-label="Ba kỳ dữ liệu theo thời gian">
+          <div class="period train">
+            <span class="period-when">01/2022 – 12/2025</span>
+            <strong>Train</strong>
+            <span class="period-role">Học. <code>fit</code> chỉ nhìn phần này.</span>
+          </div>
+          <div class="period val">
+            <span class="period-when">01 – 05/2026</span>
+            <strong>Validation</strong>
+            <span class="period-role">So cấu hình, chốt bằng <code>select</code>.</span>
+          </div>
+          <div class="period test">
+            <span class="period-when">06 – 11/2026</span>
+            <strong>Test</strong>
+            <span class="period-role">Chấm một lần sau khi chốt.</span>
+          </div>
+        </div>
+        <p class="timeline-note">
+          Mọi editor dùng chung mốc thời gian; một cặp thuộc tập theo lần sửa hợp lệ đầu tiên từ 01/01/2022.
+          Mặc định <code>k=3</code>: 6.726 editor × 47.748 bài, 264.422 cặp dương trong train.
+        </p>
+      </section>
+
+      <section id="ban-do">
+        <h2>1. Một lượt chạy, từ dữ liệu đến điểm</h2>
+        <p class="section-dek">Mọi model đi chung một đường ray. Chúng khác nhau ở đúng bước 3.</p>
+
+        <ol class="map-flow">
+          <li>
+            <strong>Lịch sử &amp; văn bản</strong>
+            <p><code>dataset/</code> giữ <code>history.npz</code> và văn bản bài; pipeline ở <code>scripts/</code> dựng chúng.</p>
+          </li>
+          <li>
+            <strong><code>load_train(k)</code></strong>
+            <p>Dựng <code>TrainData</code>: <code>users</code>, <code>items</code>, <code>R</code> (cạnh dương), <code>K</code> (đã biết), <code>T</code>, văn bản.</p>
+          </li>
+          <li class="you">
+            <strong><code>fit(data, config)</code></strong>
+            <p>Học từ train. Năm model cùng interface; <strong>BPR-MF học ở đây</strong>: lấy mẫu âm, BPR loss, Adam.</p>
+          </li>
+          <li>
+            <strong><code>score(user_indices)</code></strong>
+            <p>Trả điểm <code>(B, I)</code> cho mọi bài. Evaluator tự bỏ các cặp đã biết theo kỳ.</p>
+          </li>
+          <li>
+            <strong>Xếp hạng &amp; đo</strong>
+            <p>NDCG@10, Recall@10 và @20 trên những editor có nhãn mới trong kỳ.</p>
+          </li>
+        </ol>
+
+        <p class="map-note">
+          Với BPR-MF, việc học kết thúc ở bước 3. Bước 4 chỉ tính
+          <span class="math">Z<sub>u</sub> · Z<sub>U+i</sub></span> từ embedding đã lưu; không có Adam hay lấy mẫu âm ở <code>score</code>.
+        </p>
+      </section>
+
+      <section id="nam-model">
+        <h2>2. Năm model, một interface</h2>
+        <p class="section-dek">
+          Cùng hợp đồng <code>fit(data, config)</code> → <code>score(user_indices)</code> (trong <code>viwiki/api.py</code>).
+          Khác nhau ở cách tạo ra điểm.
+        </p>
+
+        <table class="model-table stacked-table">
+          <thead>
+            <tr><th>Model</th><th>Phụ trách</th><th>Cách tạo điểm</th><th>File chính (trong <code>viwiki/</code>)</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td data-label="Model"><strong>ItemKNN</strong></td>
+              <td data-label="Phụ trách">Vũ · M1</td>
+              <td data-label="Cách tạo điểm">Cosine giữa hai bài theo số editor chung; cộng theo lịch sử, có thể phạt theo thời gian.</td>
+              <td data-label="File"><code>models/itemknn.py</code> · <code>shared/similarity.py</code></td>
+            </tr>
+            <tr>
+              <td data-label="Model"><strong>ContentKNN</strong></td>
+              <td data-label="Phụ trách">Trọng Phát · M2</td>
+              <td data-label="Cách tạo điểm">Cosine TF-IDF giữa văn bản lúc sửa và văn bản bài ứng viên; cộng theo lịch sử.</td>
+              <td data-label="File"><code>models/contentknn.py</code> · <code>shared/text.py</code></td>
+            </tr>
+            <tr class="you">
+              <td data-label="Model"><strong>BPR-MF</strong> <span class="you-badge">của bạn</span></td>
+              <td data-label="Phụ trách">Thuận Phát · S4 + M3</td>
+              <td data-label="Cách tạo điểm">Học embedding bằng mẫu dương–âm; điểm là tích vô hướng <span class="math">Z<sub>u</sub> · Z<sub>U+i</sub></span>.</td>
+              <td data-label="File"><code>models/bpr_mf.py</code> · <code>shared/bpr.py</code></td>
+            </tr>
+            <tr>
+              <td data-label="Model"><strong>LinearSVM</strong></td>
+              <td data-label="Phụ trách">Tiến Phát · M4</td>
+              <td data-label="Cách tạo điểm">TF-IDF + một linear SVM riêng cho từng editor; classifier được train ngay trong <code>score</code>.</td>
+              <td data-label="File"><code>models/linear_svm.py</code></td>
+            </tr>
+            <tr>
+              <td data-label="Model"><strong>LightGCN</strong></td>
+              <td data-label="Phụ trách">M5 dùng chung</td>
+              <td data-label="Cách tạo điểm">Cùng trainer BPR; lan truyền embedding trên đồ thị editor–bài trước khi chấm.</td>
+              <td data-label="File"><code>models/lightgcn.py</code> · <code>shared/bpr.py</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="luat-choi">
+        <h2>3. Học và chấm: ba luật chơi</h2>
+        <div class="rules">
+          <div class="rule">
+            <h3>Chỉ train vào <code>fit</code></h3>
+            <p>
+              <code>fit</code> chỉ nhận <code>TrainData</code> của kỳ train; nhãn và mask validation/test được nạp sau.
+              Không dùng tương lai để lọc mẫu âm: bài âm chỉ cần ngoài <code>K</code> của train.
+            </p>
+          </div>
+          <div class="rule">
+            <h3>Validation chọn, test báo cáo</h3>
+            <p>
+              Chọn cấu hình từng model theo NDCG@10 trung bình trên validation (<code>k=3</code>);
+              <code>select</code> chốt, sau đó test chạy một lần. Không chỉnh tham số hay seed theo test.
+            </p>
+          </div>
+          <div class="rule">
+            <h3>Chấm offline trên cặp mới</h3>
+            <p>
+              Evaluator bỏ cặp đã biết (validation: cặp trong train; test: thêm cặp sửa trong validation),
+              xếp hạng giảm dần rồi tính NDCG/Recall@10, @20. Đây là mô phỏng dự đoán hành vi, chưa phải đo
+              tác động của việc gửi gợi ý; kỳ test đã được xem sơ bộ nên điểm có thể lạc quan.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section id="vi-tri-cua-ban">
+        <h2>4. Vị trí của bạn: BPR-MF</h2>
+        <div class="you-panel">
+          <p class="you-lead">
+            BPR-MF không học “thích hay không thích”. Nó học <strong>thứ tự</strong>:
+            với editor <span class="math">u</span>, bài đã sửa <span class="math">i</span> phải được điểm cao hơn
+            bài chưa quan sát <span class="math">j</span>.
+          </p>
+          <div class="you-files">
+            <div class="you-file">
+              <code>viwiki/shared/bpr.py</code>
+              <span>S4 · <code>loss_grad</code> + <code>train_bpr</code>: BPR loss, gradient, Adam qua epoch/batch. Sampler có sẵn ở <code>shared/sampling.py</code>.</span>
+            </div>
+            <div class="you-file">
+              <code>viwiki/models/bpr_mf.py</code>
+              <span>M3 · <code>fit</code> gọi trainer với <span class="math">P(E) = E</span>; <code>score</code> trả <span class="math">Z<sub>u</sub> · Z<sub>U+i</sub></span>. Lưu <code>self.emb</code> kiểu <code>float32</code>.</span>
+            </div>
+          </div>
+          <p class="you-sub">Ba điểm không được sai</p>
+          <ul class="you-rules">
+            <li><span class="math">j</span> phải nằm ngoài <code>K</code>; chỉ số <span class="math">i, j</span> là cục bộ trong <span class="math">0…I−1</span>.</li>
+            <li>Cộng offset <span class="math">U</span> vào <span class="math">i, j</span> đúng một lần trước <code>loss_grad</code>.</li>
+            <li>Phạt L2 trên <span class="math">E</span> gốc theo mỗi lần nút xuất hiện; Adam cập nhật toàn bộ <span class="math">E</span> sau mỗi batch.</li>
+          </ul>
+          <p class="you-next">
+            Học sâu đúng phần của bạn:
+            <a href="../lessons/0001-bpr-mf.html#thuat-ngu">từ điển &amp; repo</a> ·
+            <a href="../lessons/0001-bpr-mf.html#loss">loss &amp; gradient</a> ·
+            <a href="../lessons/0001-bpr-mf.html#adam">Adam &amp; vòng lặp</a> ·
+            <a href="../lessons/0001-bpr-mf.html#mo-phong">mô phỏng</a> ·
+            <a href="../lessons/0001-bpr-mf.html#vi-tri-code">vị trí code</a> ·
+            <a href="bpr-cheatsheet.html">cheat sheet</a>
+          </p>
+        </div>
+      </section>
+
+      <section id="doc-gi">
+        <h2>5. Ba lộ trình đọc</h2>
+        <p class="section-dek">
+          Không cần đọc hết trong một lượt. Chọn một đường, đọc xong đóng lại; vài hôm sau quay lại phần kế.
+        </p>
+        <table class="routes-table stacked-table">
+          <thead>
+            <tr><th>Thời gian</th><th>Đọc gì</th><th>Xong thì nắm được</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td data-label="Thời gian"><strong>4 phút</strong></td>
+              <td data-label="Đọc gì">Trang này</td>
+              <td data-label="Xong thì">Kể được dự án đo gì, năm model khác nhau ở đâu, bạn nằm ở mắt nào.</td>
+            </tr>
+            <tr>
+              <td data-label="Thời gian"><strong>15 phút</strong></td>
+              <td data-label="Đọc gì">
+                <a href="../lessons/0001-bpr-mf.html#thuat-ngu">Bài học mục 2</a> (từ điển &amp; repo) →
+                <a href="../lessons/0001-bpr-mf.html#loss">mục 5</a> (loss &amp; gradient) →
+                <a href="../lessons/0001-bpr-mf.html#mo-phong">mục 7</a> (mô phỏng)
+              </td>
+              <td data-label="Xong thì">Giải thích được một batch gồm gì, vì sao loss là <span class="math">ln(1+e<sup>−Δ</sup>)</span>, gradient chảy về đâu.</td>
+            </tr>
+            <tr>
+              <td data-label="Thời gian"><strong>30–45 phút</strong></td>
+              <td data-label="Đọc gì">
+                Thêm <a href="../lessons/0001-bpr-mf.html#lay-mau">mục 4</a>, <a href="../lessons/0001-bpr-mf.html#adam">mục 6</a>,
+                <a href="../lessons/0001-bpr-mf.html#vi-tri-code">mục 8</a> → <a href="bpr-cheatsheet.html">cheat sheet</a>;
+                tra <a href="../docs/spec.md"><code>docs/spec.md</code></a> khi cần con số
+              </td>
+              <td data-label="Xong thì">Tự viết được <code>loss_grad</code>, <code>train_bpr</code>, <code>BPRMF.fit/score</code>; biết kiểm gradient bằng sai phân hữu hạn.</td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="review-note">
+          Tự kiểm sau mỗi lượt đọc: <a href="../lessons/0001-bpr-mf.html#kiem-tra">làm lại quiz mục 9</a>
+          và giải thích lại bằng lời khi không mở bài.
+        </p>
+      </section>
+    </main>
+
+    <footer class="overview-footer">
+      <p>
+        <strong>Kho tài liệu:</strong>
+        <a href="../lessons/0001-bpr-mf.html">Bài học BPR-MF</a> ·
+        <a href="bpr-cheatsheet.html">Cheat sheet</a> ·
+        <a href="../docs/spec.md">Đặc tả</a> ·
+        <a href="../docs/architecture.md">Kiến trúc &amp; giao thức</a> ·
+        <a href="../TASKS.md">Task</a> ·
+        <a href="../dataset/README.md">Dataset &amp; giới hạn</a>
+      </p>
+      <p>
+        Trang này để định hướng, không thay thế đặc tả. Khi số liệu khác nhau,
+        <code>docs/spec.md</code> là nguồn chuẩn để nhóm review.
+      </p>
+    </footer>
+  </div>
+</body>
+</html>

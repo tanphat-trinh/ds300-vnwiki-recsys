@@ -1,0 +1,258 @@
+{
+  "seed": 7,
+  "models": {
+    "ItemKNN": [
+      {
+        "n": 40,
+        "days": 0
+      },
+      {
+        "n": 20,
+        "days": 0
+      },
+      {
+        "n": 80,
+        "days": 0
+      },
+      {
+        "n": 40,
+        "days": 180
+      },
+      {
+        "n": 20,
+        "days": 180
+      },
+      {
+        "n": 80,
+        "days": 180
+      },
+      {
+        "n": 40,
+        "days": 730
+      },
+      {
+        "n": 20,
+        "days": 730
+      },
+      {
+        "n": 80,
+        "days": 730
+      }
+    ],
+    "ContentKNN": [
+      {
+        "n": 40,
+        "days": 0
+      },
+      {
+        "n": 20,
+        "days": 0
+      },
+      {
+        "n": 80,
+        "days": 0
+      },
+      {
+        "n": 40,
+        "days": 180
+      },
+      {
+        "n": 20,
+        "days": 180
+      },
+      {
+        "n": 80,
+        "days": 180
+      },
+      {
+        "n": 40,
+        "days": 730
+      },
+      {
+        "n": 20,
+        "days": 730
+      },
+      {
+        "n": 80,
+        "days": 730
+      }
+    ],
+    "LinearSVM": [
+      {
+        "C": 1,
+        "neg_ratio": 8
+      },
+      {
+        "C": 0.1,
+        "neg_ratio": 8
+      },
+      {
+        "C": 10,
+        "neg_ratio": 8
+      },
+      {
+        "C": 1,
+        "neg_ratio": 2
+      },
+      {
+        "C": 0.1,
+        "neg_ratio": 2
+      },
+      {
+        "C": 10,
+        "neg_ratio": 2
+      },
+      {
+        "C": 1,
+        "neg_ratio": 16
+      },
+      {
+        "C": 0.1,
+        "neg_ratio": 16
+      },
+      {
+        "C": 10,
+        "neg_ratio": 16
+      }
+    ],
+    "BPR-MF": [
+      {
+        "dim": 64,
+        "epochs": 30,
+        "lr": 0.001,
+        "reg": 0.0001,
+        "batch_size": 2048
+      },
+      {
+        "dim": 64,
+        "epochs": 10,
+        "lr": 0.001,
+        "reg": 0.0001,
+        "batch_size": 2048
+      },
+      {
+        "dim": 64,
+        "epochs": 90,
+        "lr": 0.001,
+        "reg": 0.0001,
+        "batch_size": 2048
+      },
+      {
+        "dim": 32,
+        "epochs": 30,
+        "lr": 0.001,
+        "reg": 0.0001,
+        "batch_size": 2048
+      },
+      {
+        "dim": 64,
+        "epochs": 30,
+        "lr": 0.001,
+        "reg": 1e-05,
+        "batch_size": 2048
+      },
+      {
+        "dim": 64,
+        "epochs": 30,
+        "lr": 0.001,
+        "reg": 0.001,
+        "batch_size": 2048
+      },
+      {
+        "dim": 64,
+        "epochs": 30,
+        "lr": 0.003,
+        "reg": 0.0001,
+        "batch_size": 2048
+      },
+      {
+        "dim": 64,
+        "epochs": 30,
+        "lr": 0.0003,
+        "reg": 0.0001,
+        "batch_size": 2048
+      },
+      {
+        "dim": 64,
+        "epochs": 30,
+        "lr": 0.001,
+        "reg": 0.0001,
+        "batch_size": 4096
+      }
+    ],
+    "LightGCN": [
+      {
+        "dim": 64,
+        "epochs": 30,
+        "lr": 0.001,
+        "reg": 0.0001,
+        "batch_size": 2048,
+        "layers": 2
+      },
+      {
+        "dim": 64,
+        "epochs": 10,
+        "lr": 0.001,
+        "reg": 0.0001,
+        "batch_size": 2048,
+        "layers": 2
+      },
+      {
+        "dim": 64,
+        "epochs": 90,
+        "lr": 0.001,
+        "reg": 0.0001,
+        "batch_size": 2048,
+        "layers": 2
+      },
+      {
+        "dim": 32,
+        "epochs": 30,
+        "lr": 0.001,
+        "reg": 0.0001,
+        "batch_size": 2048,
+        "layers": 2
+      },
+      {
+        "dim": 64,
+        "epochs": 30,
+        "lr": 0.001,
+        "reg": 1e-05,
+        "batch_size": 2048,
+        "layers": 2
+      },
+      {
+        "dim": 64,
+        "epochs": 30,
+        "lr": 0.001,
+        "reg": 0.001,
+        "batch_size": 2048,
+        "layers": 2
+      },
+      {
+        "dim": 64,
+        "epochs": 30,
+        "lr": 0.003,
+        "reg": 0.0001,
+        "batch_size": 2048,
+        "layers": 2
+      },
+      {
+        "dim": 64,
+        "epochs": 30,
+        "lr": 0.001,
+        "reg": 0.0001,
+        "batch_size": 2048,
+        "layers": 1
+      },
+      {
+        "dim": 64,
+        "epochs": 30,
+        "lr": 0.001,
+        "reg": 0.0001,
+        "batch_size": 2048,
+        "layers": 3
+      }
+    ]
+  }
+}
