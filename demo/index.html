@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>VNWiki · Gợi ý bài viết</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <div class="brand">
+          <svg
+            width="44"
+            height="42"
+            viewBox="0 0 44 42"
+            stroke="currentColor"
+            fill="none"
+            stroke-width="2.4"
+            stroke-linejoin="round"
+          >
+            <path d="M22 36Q16 31 2 33L5 9 9 9M22 36Q28 31 42 33L39 9 35 9" />
+            <path d="M22 34Q18 28 7 28L9 4Q17 4 22 10Q27 4 35 4L37 28Q26 28 22 34V10" /></svg
+          >VNWiki
+        </div>
+        <nav>
+          <button class="tab active" onclick="view(0)">Gợi ý bài viết</button
+          ><button class="tab" onclick="view(1)">So sánh mô hình</button
+          ><button class="tab" onclick="view(2)">Kết quả đánh giá</button>
+        </nav>
+        <button class="help" onclick="document.getElementById('guide').showModal()">
+          <i data-icon="help"></i>Hướng dẫn
+        </button>
+      </div>
+    </header>
+    <section id="load">
+      <h2>Chuẩn bị dữ liệu demo</h2>
+      <p>Từ thư mục gốc của repo, chạy lệnh sau với thư mục kết quả đã giải nén.</p>
+      <code>python -m demo.build results/final-test-3core</code>
+      <p>Mở tệp <b>dist/VNWiki-Demo.html</b> vừa tạo. Xem hướng dẫn trong demo/README.md.</p>
+      <noscript>Cần bật JavaScript để dùng demo.</noscript>
+    </section>
+    <section class="hero">
+      <div class="art"></div>
+      <div class="wrap">
+        <h1>Gợi ý bài viết</h1>
+        <p id="sub">Tìm bài viết mới để biên tập trên Wikipedia tiếng Việt.</p>
+      </div>
+    </section>
+    <main class="wrap">
+      <aside>
+        <section class="config">
+          <div class="modes">
+            <button id="manual" onclick="chooseMode(true)">Tự chọn bài</button>
+            <button id="existing" onclick="chooseMode(false)">Hồ sơ mẫu</button>
+          </div>
+          <div id="picker">
+            <label for="search">Bài bạn quan tâm <span id="counter"></span></label>
+            <input id="search" type="search" autocomplete="off" maxlength="100" />
+            <div id="matches"></div>
+            <div id="chosen"></div>
+            <button id="clear" onclick="updateChoices([])">Bỏ tất cả</button>
+            <p class="caption">Thử nhanh theo chủ đề</p>
+            <div id="examples"></div>
+          </div>
+          <div id="saved" hidden>
+            <label for="profile">Hồ sơ biên tập viên</label>
+            <div class="input">
+              <i data-icon="person"></i
+              ><select id="profile"></select
+              ><i data-icon="down"></i>
+            </div>
+          </div>
+          <label for="model">Mô hình</label>
+          <div class="input">
+            <select id="model"></select
+            ><i data-icon="down"></i>
+          </div>
+          <label for="limit">Số bài gợi ý</label>
+          <fieldset id="limit" aria-label="Số bài gợi ý">
+            <button class="on" onclick="pick(10)">Top 10</button
+            ><button onclick="pick(20)">Top 20</button>
+          </fieldset>
+          <button
+            class="primary"
+            id="compareButton"
+            onclick="view(activeTab === 1 ? 0 : 1)"
+          ></button>
+          <label class="online"
+            ><input id="online" type="checkbox" checked /> Tải ảnh từ Wikipedia</label
+          >
+        </section>
+        <div class="note"><i data-icon="shield"></i><span id="privacy"></span></div>
+      </aside>
+      <section id="list" aria-live="polite"></section>
+    </main>
+    <footer>
+      <div class="wrap">
+        <span
+          >Trích đoạn rút gọn từ <a href="https://vi.wikipedia.org/">Wikipedia tiếng Việt</a> ·
+          <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a> &nbsp; ·
+          &nbsp;
+          <button onclick="document.getElementById('guide').showModal()">
+            Nguồn và ghi công
+          </button></span
+        ><span>DS300 &nbsp;·&nbsp; Nhóm 8</span>
+      </div>
+    </footer>
+
+    <dialog id="guide" aria-labelledby="help-title">
+      <h2 id="help-title">Hướng dẫn</h2>
+      <p>
+        <b>Tự chọn bài.</b> Chọn 1–5 bài trong 2.500 bài có nhiều biên tập viên nhất ở tập train.
+        Các bài được coi như vừa sửa cùng lúc. ContentKNN dùng văn bản của bản chụp trong danh
+        mục. ItemKNN dùng thông tin các bài có chung biên tập viên. Nhấn “Vì sao gợi ý?” để xem
+        bài nào đóng góp vào điểm.
+      </p>
+      <p>
+        Dấu ↑ hoặc ↓ cho biết số bậc thay đổi so với lần chọn bài trước. “Mới” là bài vừa vào Top
+        hiện tại. Chỉ hiển thị bài có điểm dương.
+      </p>
+      <p>
+        <b>Hồ sơ mẫu.</b> Xem thứ hạng đã tính trước của năm mô hình trên cùng một hồ sơ ẩn danh.
+        Hệ thống loại bài đã sửa trong tập huấn luyện hoặc xác thực. Bảng đánh giá chỉ áp dụng cho
+        thí nghiệm trên các hồ sơ này.
+      </p>
+      <p>
+        Tiêu đề mở bài hiện hành, có thể khác với trích đoạn trong bộ dữ liệu. Các liên kết bản
+        lưu và lịch sử tác giả nằm bên dưới.
+      </p>
+      <p>
+        Khi bật ảnh trực tuyến, trình duyệt gửi mã các bài đang hiển thị đến Wikipedia để tìm ảnh.
+        Có thể tắt trong phần tùy chọn. Ảnh có liên kết đến trang nguồn và giấy phép. Chữ cái thay
+        thế khi thiếu ảnh.
+      </p>
+      <p>
+        Tiêu đề và trích đoạn thuộc cộng đồng Wikipedia tiếng Việt. Nhóm đã bỏ mã định dạng, chuẩn
+        hóa khoảng trắng và rút gọn văn bản theo
+        <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.
+      </p>
+      <p id="credits"></p>
+      <p id="photoCredits"></p>
+      <small
+        >Hình Hồ Gươm ở đầu trang được tạo bằng AI. Xem bài viết và lịch sử tác giả cần kết nối
+        mạng.</small
+      >
+      <button class="primary" onclick="document.getElementById('guide').close()">Đóng</button>
+    </dialog>
+    <script type="application/json" id="payload"></script>
+    <script src="explore.js"></script>
+    <script src="images.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
