@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>VNWiki · Gợi ý bài viết</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <div class="brand">
+          <svg
+            width="44"
+            height="42"
+            viewBox="0 0 44 42"
+            stroke="currentColor"
+            fill="none"
+            stroke-width="2.4"
+            stroke-linejoin="round"
+          >
+            <path d="M22 36Q16 31 2 33L5 9 9 9M22 36Q28 31 42 33L39 9 35 9" />
+            <path d="M22 34Q18 28 7 28L9 4Q17 4 22 10Q27 4 35 4L37 28Q26 28 22 34V10" /></svg
+          >VNWiki
+        </div>
+        <nav>
+          <button class="tab active" onclick="view(0)">Gợi ý bài viết</button
+          ><button class="tab" onclick="view(1)">So sánh mô hình</button
+          ><button class="tab" onclick="view(2)">Kết quả đánh giá</button>
+        </nav>
+        <button class="help" onclick="document.getElementById('guide').showModal()">
+          <i data-icon="help"></i>Hướng dẫn
+        </button>
+      </div>
+    </header>
+    <section id="load">
+      <h2>Chuẩn bị dữ liệu demo</h2>
+      <p>Từ thư mục gốc của repo, chạy lệnh sau với thư mục kết quả đã giải nén.</p>
+      <code>python -m demo.build results/final-test-3core</code>
+      <p>Mở tệp <b>dist/VNWiki-Demo.html</b> vừa tạo. Xem hướng dẫn trong demo/README.md.</p>
+      <noscript>Cần bật JavaScript để dùng demo.</noscript>
+    </section>
+    <section class="hero">
+      <div class="art"></div>
+      <div class="wrap">
+        <h1>Gợi ý bài viết</h1>
+        <p id="sub">Tìm bài viết mới để biên tập trên Wikipedia tiếng Việt.</p>
+      </div>
+    </section>
+    <main class="wrap">
+      <aside>
+        <section class="config">
+          <h2><i data-icon="tune"></i>Tùy chọn</h2>
+          <label for="profile">Hồ sơ biên tập viên</label>
+          <div class="input">
+            <i data-icon="person"></i
+            ><select id="profile"></select
+            ><i data-icon="down"></i>
+          </div>
+          <label for="model">Mô hình</label>
+          <div class="input">
+            <select id="model"></select
+            ><i data-icon="down"></i>
+          </div>
+          <label for="limit">Số bài gợi ý</label>
+          <fieldset id="limit" aria-label="Số bài gợi ý">
+            <button class="on" onclick="pick(10)">Top 10</button
+            ><button onclick="pick(20)">Top 20</button>
+          </fieldset>
+          <button class="primary" onclick="view(0)">Xem gợi ý <i data-icon="arrow"></i></button>
+        </section>
+        <div class="note"><i data-icon="shield"></i>Hồ sơ đã được ẩn danh.</div>
+      </aside>
+      <section id="list" aria-live="polite"></section>
+    </main>
+    <footer>
+      <div class="wrap">
+        <span
+          >Trích đoạn rút gọn từ <a href="https://vi.wikipedia.org/">Wikipedia tiếng Việt</a> ·
+          <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a> &nbsp; ·
+          &nbsp;
+          <button onclick="document.getElementById('guide').showModal()">
+            Nguồn và ghi công
+          </button></span
+        ><span>DS300 &nbsp;·&nbsp; Nhóm 8</span>
+      </div>
+    </footer>
+
+    <dialog id="guide" aria-labelledby="help-title">
+      <h2 id="help-title">Hướng dẫn</h2>
+      <p>
+        Chọn hồ sơ, mô hình và số bài rồi nhấn <b>Xem gợi ý</b>. Hồ sơ được đánh số ngẫu nhiên
+        trong từng bản demo. Các mô hình dùng chung một hồ sơ khi so sánh.
+      </p>
+      <p>
+        Danh sách đã được tính trước cho kỳ kiểm tra từ tháng 6 đến hết tháng 11/2026. Hệ thống
+        loại bài đã sửa trong tập huấn luyện hoặc xác thực. Các liên kết mở phiên bản bài viết
+        dùng trong dữ liệu.
+      </p>
+      <p>
+        Tiêu đề và trích đoạn thuộc cộng đồng Wikipedia tiếng Việt. Nhóm đã bỏ mã định dạng, chuẩn
+        hóa khoảng trắng và rút gọn văn bản theo
+        <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.
+      </p>
+      <p id="credits"></p>
+      <p id="photoCredits"></p>
+      <small
+        >Hình Hồ Gươm ở đầu trang được tạo bằng AI. Xem bài viết và lịch sử tác giả cần kết nối
+        mạng.</small
+      >
+      <button class="primary" onclick="document.getElementById('guide').close()">Đóng</button>
+    </dialog>
+    <script type="application/json" id="payload"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

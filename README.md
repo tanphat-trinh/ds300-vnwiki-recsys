@@ -4,7 +4,7 @@
 
 [Dataset](dataset/README.md) đã có sẵn trong repo. [Pipeline](scripts/) ghép lịch sử chỉnh sửa từ MediaWiki History với nội dung từng phiên bản bài viết từ MediaWiki Content History.
 
-**Cả năm model hiện chỉ có skeleton.** Bạn có thể nạp dữ liệu, [kiểm tra kế hoạch thực nghiệm](docs/architecture.md#kế-hoạch-thực-nghiệm) và chạy bộ kiểm thử. Gọi `fit` hoặc `score` sẽ gặp `NotImplementedError` kèm mã task.
+**[Demo VNWiki](demo/README.md)** · Chọn hồ sơ ẩn danh, xem Top 10/20, so sánh năm mô hình và tra cứu NDCG, Recall. Bản HTML đã đóng gói chạy trực tiếp trên trình duyệt.
 
 ## Cài đặt
 
@@ -52,7 +52,7 @@ Nhận [task](TASKS.md#triển-khai) trên [GitHub Issues](https://github.com/ta
 | [LinearSVM](viwiki/models/linear_svm.py) | Điểm phân loại văn bản của SVM riêng cho từng editor | [TF-IDF](viwiki/shared/text.py), [sampling](viwiki/shared/sampling.py) |
 | [LightGCN](viwiki/models/lightgcn.py) | Tích vô hướng sau khi lan truyền embedding trên đồ thị editor–bài | [BPR trainer](viwiki/shared/bpr.py) |
 
-Trong [`viwiki/shared/`](viwiki/shared/), nhóm cần triển khai TF-IDF, similarity và BPR trainer (loss tự viết, gradient/Adam dùng PyTorch). Negative sampling đã có sẵn. Viết [test](tests/) theo tiêu chí của task và [gửi PR](CONTRIBUTING.md).
+Các mô hình dùng chung [TF-IDF, similarity, negative sampling và BPR trainer](viwiki/shared/). Xem [kiểm thử](tests/) và [quy trình gửi PR](CONTRIBUTING.md).
 
 ## Từ dữ liệu đến đánh giá
 
