@@ -4,7 +4,7 @@
 
 [Dataset](dataset/README.md) đã có sẵn trong repo. [Pipeline](scripts/) ghép lịch sử chỉnh sửa từ MediaWiki History với nội dung từng phiên bản bài viết từ MediaWiki Content History.
 
-**[Demo VNWiki](demo/README.md)** · Chọn hồ sơ ẩn danh, xem Top 10/20, so sánh năm mô hình và tra cứu NDCG, Recall. Bản HTML đã đóng gói chạy trực tiếp trên trình duyệt.
+**[Demo VNWiki](demo/README.md)** · Tự chọn bài để thử ItemKNN và ContentKNN, hoặc so sánh Top 10/20 của năm mô hình trên cùng hồ sơ ẩn danh. Bản HTML đã đóng gói chạy trực tiếp trên trình duyệt.
 
 ## Cài đặt
 

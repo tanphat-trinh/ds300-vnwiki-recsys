@@ -39,7 +39,8 @@ const list = get("list"),
 const data = JSON.parse(get("payload").textContent || "null");
 const tabs = document.querySelectorAll(".tab");
 const pageSize = 3;
-let selectedLimit = 10,
+let currentPage = 0,
+  selectedLimit = 10,
   limit,
   user,
   selectedModel,
@@ -48,20 +49,22 @@ if (data) {
   const names = Object.keys(data.out);
   const count = data.out[names[0]].length;
   for (let i = 0; i < count; i++) profile.add(new Option("Hồ sơ mẫu " + pad(i + 1), i));
-  for (const name of names) model.add(new Option(name, name));
   profile.selectedIndex = Math.min(2, count - 1);
-  model.value = "LightGCN";
-  for (const el of [profile, model]) el.onchange = applyFilters;
-  for (const { source, credit } of Object.values(data.photos || {})) {
-    const link = document.createElement("a");
-    link.textContent = credit;
-    link.href = source;
-    get("photoCredits").append(link, document.createElement("br"));
-  }
+  for (const el of [profile, model])
+    el.onchange = () => {
+      changes.clear();
+      applyFilters();
+    };
+  get("online").onchange = () => {
+    if (activeTab === 0 && (!custom || choices.length)) render(currentPage);
+  };
   document.body.classList.add("ready");
-  pick(10);
+  limit = 10;
+  get("limit").firstElementChild.setAttribute("aria-pressed", "true");
+  initExplore();
 }
 function pick(n) {
+  changes.clear();
   selectedLimit = n;
   document.querySelectorAll("fieldset button").forEach((button, i) => {
     const active = n === 10 * (i + 1);
@@ -74,10 +77,17 @@ function applyFilters() {
   limit = selectedLimit;
   user = Number(profile.value);
   selectedModel = model.value;
+  if (custom) personalModel = selectedModel;
+  else sampleModel = selectedModel;
+  get("privacy").textContent = custom
+    ? "Lựa chọn chỉ lưu trong phiên này."
+    : "Hồ sơ đã được ẩn danh.";
   view(activeTab);
 }
 function view(index) {
   activeTab = index;
+  pendingImages?.abort();
+  get("compareButton").textContent = index === 1 ? "Xem gợi ý" : "So sánh mô hình";
   document.body.classList.toggle("metrics-view", index === 2);
   tabs.forEach((tab, i) => {
     tab.classList.toggle("active", index === i);
@@ -87,32 +97,62 @@ function view(index) {
   document.querySelector("h1").textContent = tabs[index].textContent;
   document.title = "VNWiki · " + tabs[index].textContent;
   get("sub").textContent = [
-    "Tìm bài viết mới để biên tập trên Wikipedia tiếng Việt.",
-    "Đối chiếu các bài viết được gợi ý cho cùng một hồ sơ.",
+    custom
+      ? "Chọn vài bài bạn quan tâm để khám phá bài viết liên quan."
+      : "Khám phá gợi ý từ năm mô hình trên hồ sơ ẩn danh.",
+    custom
+      ? "So sánh gợi ý theo nội dung và theo người cùng biên tập."
+      : "Đối chiếu các bài viết được gợi ý cho cùng một hồ sơ.",
     "Tập kiểm tra 3-core gồm " + profile.length + " biên tập viên.",
   ][index];
   get("credits").replaceChildren();
+  get("photoCredits").replaceChildren();
+  if (custom && !choices.length && index !== 2) {
+    list.innerHTML =
+      '<h2>Bạn muốn khám phá chủ đề nào?</h2><p class="hint">Tìm một bài hoặc chọn một trong các chủ đề gợi ý để bắt đầu.</p>';
+    return;
+  }
   if (index === 0) render(0);
   if (index === 1) compare();
   if (index === 2) metrics();
 }
 function articleUrl(id) {
-  return "https://vi.wikipedia.org/w/index.php?oldid=" + data.articles[id][2];
+  return "https://vi.wikipedia.org/w/index.php?curid=" + id;
 }
 function authors(ids) {
   const unique = [...new Set(ids)];
   get("credits").innerHTML =
-    "Lịch sử tác giả của các bài đang hiển thị<br>" +
+    "<b>Nguồn trích đoạn</b><br>" +
     unique
-      .map(
-        (id) =>
-          '<a target="_blank" rel="noopener" href="https://vi.wikipedia.org/w/index.php?curid=' +
-          id +
-          '&amp;action=history">' +
-          esc(data.articles[id][0]) +
-          "</a>",
-      )
-      .join(" · ");
+      .map((id) => {
+        const [title, , revision] = data.articles[id];
+        return (
+          esc(title) +
+          ' · <a target="_blank" rel="noopener" href="https://vi.wikipedia.org/w/index.php?oldid=' +
+          revision +
+          '">Bản lưu</a> · <a target="_blank" rel="noopener" href="' +
+          articleUrl(id) +
+          '&amp;action=history">Tác giả</a>'
+        );
+      })
+      .join("<br>");
+  for (const id of unique) {
+    const photo = data.photos?.[id];
+    if (!photo) continue;
+    const link = document.createElement("a");
+    link.href = photo.source;
+    link.textContent = photo.credit;
+    link.target = "_blank";
+    link.rel = "noopener";
+    get("photoCredits").append(link);
+    if (photo.license) {
+      const license = link.cloneNode();
+      license.href = photo.license;
+      license.textContent = "Giấy phép";
+      get("photoCredits").append(" · ", license);
+    }
+    get("photoCredits").append(document.createElement("br"));
+  }
 }
 function table(kind, labels, rows) {
   return (
@@ -126,34 +166,47 @@ function table(kind, labels, rows) {
   );
 }
 function compare() {
-  const names = Object.keys(data.out);
-  const ids = [];
-  const rows = Array.from({ length: limit }, (_, i) => {
-    const cells = names.map((name) => {
-      const id = data.out[name][user][i];
-      ids.push(id);
+  const names = custom ? ["ContentKNN", "ItemKNN"] : Object.keys(data.out);
+  const orders = names.map(ranking);
+  const ids = orders.flat();
+  const shared = orders[0].filter((id) => orders.every((order) => order.includes(id)));
+  const rows = Array.from({ length: Math.max(...orders.map((o) => o.length)) }, (_, i) => {
+    const cells = orders.map((order, col) => {
+      const id = order[i];
+      if (!id) return "<td>—</td>";
       return (
         '<td class="' +
-        (name === selectedModel ? "chosen" : "") +
+        (names[col] === selectedModel ? "chosen" : "") +
         '"><a target="_blank" rel="noopener" href="' +
         articleUrl(id) +
         '">' +
         esc(data.articles[id][0]) +
-        "</a></td>"
+        "</a>" +
+        (shared.includes(id) ? '<small class="match">Chung</small>' : "") +
+        "</td>"
       );
     });
     return "<td>" + (i + 1) + "</td>" + cells.join("");
   });
+  const label = custom
+    ? choices.map((i) => esc(seedTitles[i])).join(" · ")
+    : profile.selectedOptions[0].textContent;
   list.innerHTML =
     '<div class="hrow"><h2>Top ' +
     limit +
     " · " +
-    profile.selectedOptions[0].textContent +
+    label +
     '</h2><button class="link" onclick="view(0)">Xem ' +
     selectedModel +
     icon("next") +
-    '</button></div><p class="hint">Cột màu xanh đánh dấu mô hình đang chọn. Mỗi hàng là một thứ hạng.</p>' +
-    table("compare", ["Hạng", ...names], rows);
+    '</button></div><p class="hint">' +
+    shared.length +
+    " bài xuất hiện trong cả " +
+    names.length +
+    " danh sách. Tổng cộng " +
+    new Set(ids).size +
+    " bài khác nhau.</p>" +
+    table(custom ? "pair" : "compare", ["Hạng", ...names], rows);
   authors(ids);
 }
 function metrics() {
@@ -190,16 +243,15 @@ function excerpt(lead) {
 function articleRow(id, rank) {
   const [title, lead] = data.articles[id],
     url = articleUrl(id);
-  const photo = data.photos?.[id];
-  const thumb = photo
-    ? '<img class="pic" alt="" src="data:image/png;base64,' + photo.image + '">'
-    : "";
+  const delta = custom ? changes.get(id) : null;
+  const badge = delta ? '<span class="delta">' + delta + "</span>" : "";
   const target = ' target="_blank" rel="noopener" href="' + url + '"';
   return (
     '<div class="row"><span class="rank">' +
     pad(rank) +
+    badge +
     "</span>" +
-    thumb +
+    thumb(id) +
     '<div class="copy"><a class="title"' +
     target +
     ">" +
@@ -207,7 +259,9 @@ function articleRow(id, rank) {
     icon("ext", 16) +
     "</a><p>" +
     esc(excerpt(lead)) +
-    "</p></div>" +
+    "</p>" +
+    (custom ? explain(rank) : "") +
+    "</div>" +
     '<a class="more" aria-label="Mở bài hạng ' +
     rank +
     '"' +
@@ -217,18 +271,39 @@ function articleRow(id, rank) {
     "</a></div>"
   );
 }
+function switchModel() {
+  model.selectedIndex = (model.selectedIndex + 1) % model.length;
+  changes.clear();
+  applyFilters();
+}
 function render(page) {
+  currentPage = page;
+  const order = ranking(selectedModel),
+    count = order.length;
   const from = page * pageSize,
-    to = Math.min(from + pageSize, limit),
-    total = Math.ceil(limit / pageSize);
-  const rec = data.out[selectedModel][user].slice(from, to);
+    to = Math.min(from + pageSize, count),
+    total = Math.ceil(count / pageSize);
+  const rec = order.slice(from, to);
   authors(rec);
   let html =
     '<div class="hrow"><h2>' +
-    limit +
-    ' bài viết đề xuất</h2><button class="link" onclick="view(1)">' +
+    count +
+    ' bài viết đề xuất</h2><button class="link" onclick="switchModel()">' +
     icon("switch") +
-    " So sánh mô hình</button></div>";
+    " Thử " +
+    model.options[(model.selectedIndex + 1) % model.length].text +
+    "</button></div>";
+  if (custom)
+    html +=
+      '<p class="method">' +
+      (selectedModel === "ContentKNN"
+        ? "ContentKNN ưu tiên các bài có tiêu đề và đoạn mở đầu tương tự."
+        : "ItemKNN ưu tiên các bài có chung biên tập viên, kể cả khi chủ đề khác nhau.") +
+      "</p>";
+  if (!count) {
+    list.innerHTML = html + "<p>Chưa có bài phù hợp. Hãy thử một bài khác.</p>";
+    return;
+  }
   html += rec.map((id, i) => articleRow(id, from + i + 1)).join("");
   html +=
     '<div class="bottom"><span>Hiển thị ' +
@@ -236,7 +311,7 @@ function render(page) {
     "–" +
     to +
     " trong " +
-    limit +
+    count +
     ' bài viết</span><div class="pager">';
   for (let j = -1; j <= total; j++) {
     const n = j < 0 ? page - 1 : j === total ? page + 1 : j;
@@ -255,4 +330,5 @@ function render(page) {
       "</button>";
   }
   list.innerHTML = html + "</div></div>";
+  loadImages();
 }

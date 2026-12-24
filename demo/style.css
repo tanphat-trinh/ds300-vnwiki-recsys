@@ -616,12 +616,6 @@ body.metrics-view aside {
     margin: 0;
     font-size: 13px;
   }
-  .config label:first-of-type {
-    grid-area: 1/1;
-  }
-  .config label:nth-of-type(2) {
-    grid-area: 1/2;
-  }
   .config .input {
     min-width: 0;
   }
@@ -639,9 +633,7 @@ body.metrics-view aside {
   #profile {
     padding-left: 8px;
   }
-  .config label[for="limit"] {
-    grid-column: span 2;
-  }
+
   .primary {
     margin: 0;
     height: 43px;
@@ -725,5 +717,238 @@ body.metrics-view aside {
   }
   .hrow h2 {
     font-size: 16px;
+  }
+}
+.modes {
+  display: flex;
+  padding: 4px;
+  background: #eff2f7;
+  border-radius: 10px;
+}
+.modes button {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 7px;
+  height: 38px;
+  color: #5c6575;
+}
+.modes button[aria-pressed="true"] {
+  background: white;
+  box-shadow: 0 1px 4px #14264724;
+  color: var(--blue);
+}
+#counter {
+  float: right;
+  color: #687589;
+  font-weight: 500;
+}
+#search {
+  width: 100%;
+  padding: 0 12px;
+  height: 44px;
+  font: inherit;
+  font-size: 15px;
+  border: 1px solid #c4ccda;
+  border-radius: 8px;
+}
+#matches:not(:empty) {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 5px;
+  margin: 6px 0;
+  font-size: 14px;
+}
+#matches button {
+  padding: 9px;
+  display: block;
+  width: 100%;
+  text-align: left;
+}
+#matches button:hover {
+  background: #f0f5ff;
+}
+#chosen,
+#examples {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 9px 0;
+}
+#chosen button,
+#examples button {
+  padding: 7px 10px;
+  border-radius: 16px;
+  font-size: 13px;
+  background: #e8efff;
+  color: #19479a;
+  font-weight: 550;
+}
+#examples button {
+  border: 1px solid var(--line);
+  color: #37425a;
+  background: white;
+}
+#examples button:hover,
+#chosen button:hover {
+  border-color: #84a0f0;
+  background: #dceaff;
+}
+#clear {
+  font-size: 13px;
+  color: var(--blue);
+}
+.caption {
+  font-size: 13px;
+  color: #546072;
+  margin-top: 16px;
+}
+.online {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 400;
+  margin: 14px 0 0;
+}
+input[type="checkbox"] {
+  accent-color: var(--blue);
+  width: 16px;
+  height: 16px;
+}
+.cover {
+  display: grid;
+  place-items: center;
+  background: #eaf0f9;
+  overflow: hidden;
+  font:
+    600 36px Lora,
+    Georgia,
+    serif;
+  color: #6583b0;
+}
+.cover a,
+.cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  object-fit: cover;
+}
+.cover a {
+  overflow: hidden;
+}
+.method {
+  font-size: 14px;
+  line-height: 1.5;
+  color: #3e5675;
+  margin-top: 13px;
+}
+.why {
+  font-size: 14px;
+  color: #264d87;
+  line-height: 1.6;
+  margin-top: 7px;
+}
+.why summary {
+  cursor: pointer;
+  font-weight: 550;
+  width: fit-content;
+}
+.why summary span {
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+.why div {
+  padding: 8px 10px;
+  margin-top: 5px;
+  background: #edf4fe;
+  border-radius: 8px;
+}
+.delta,
+.match {
+  display: block;
+  font:
+    600 12px Inter,
+    Arial,
+    sans-serif;
+  color: #116b56;
+  margin-top: 4px;
+}
+.pair {
+  table-layout: fixed;
+}
+.pair th:first-child {
+  width: 60px;
+}
+.pair .chosen {
+  background: #eef4ff;
+}
+#credits,
+#photoCredits {
+  font-size: 14px;
+  line-height: 1.7;
+}
+@media (max-width: 970px) {
+  .modes,
+  #picker,
+  #saved,
+  .config .online {
+    grid-column: span 2;
+  }
+  .config label[for="model"] {
+    grid-column: 1;
+    grid-row: 3;
+  }
+  .config label[for="limit"] {
+    grid-column: 2;
+    grid-row: 3;
+  }
+  .config #compareButton {
+    grid-column: span 2;
+  }
+  .config .online {
+    justify-content: center;
+  }
+  #saved label,
+  #picker label {
+    margin-bottom: 6px;
+  }
+  .caption {
+    display: none;
+  }
+  #examples button,
+  #chosen button {
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+  #examples {
+    margin-bottom: 3px;
+  }
+  #clear {
+    display: none;
+  }
+  #search {
+    font-size: 16px;
+    height: 40px;
+  }
+  .why,
+  .method {
+    font-size: 13px;
+  }
+  .pair td,
+  .pair th {
+    padding: 12px 6px;
+    font-size: 13px;
+  }
+  .pair th:first-child {
+    width: 46px;
+  }
+  .row {
+    align-items: flex-start;
+  }
+  .pic {
+    margin-top: 4px;
   }
 }

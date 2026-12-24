@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from demo.explore import neighborhoods
 from viwiki.data import ROOT, load_train
 from viwiki.evaluation import recommend
 from viwiki.models import MODELS
@@ -81,7 +82,7 @@ def model_pages(folder, name, winner, lock, train, mask, users, verify_text):
     pages = check_rankings(frame, users, mask, train.items)
     if name in TEXT and not verify_text:
         print(f"{name}: checked evaluator export ({pages.size} ranks)")
-        return pages, metrics
+        return pages, metrics, None
 
     model = MODELS[name]()
     if name in EMBEDDINGS:
@@ -102,7 +103,7 @@ def model_pages(folder, name, winner, lock, train, mask, users, verify_text):
     if not np.array_equal(pages, generated):
         raise ValueError(f"{name}: recommend() differs from evaluator")
     print(f"{name}: recommend() matched {pages.size} ranks")
-    return generated, metrics
+    return generated, metrics, model.S if name == "ItemKNN" else None
 
 
 def collect(folder, verify_text=False):
@@ -133,7 +134,7 @@ def collect(folder, verify_text=False):
     secrets.SystemRandom().shuffle(order)
     out, bench, referenced = {}, {}, set()
     for name in MODELS:
-        pages, bench[name] = model_pages(
+        pages, bench[name], graph = model_pages(
             base / name,
             name,
             lock["winners"][name],
@@ -143,15 +144,24 @@ def collect(folder, verify_text=False):
             users,
             verify_text,
         )
+        if name == "ItemKNN":
+            item_graph = graph
         out[name] = pages[order].tolist()
         referenced.update(pages.ravel().tolist())
+    explore = neighborhoods(
+        train, item_graph, lock["winners"]["ContentKNN"]["config"]["n"]
+    )
+    referenced.update(explore["seeds"])
+    for name in ("ItemKNN", "ContentKNN"):
+        for row in explore[name]:
+            referenced.update(row[::2])
     # Export only public article metadata, anonymous rankings and aggregate metrics.
     articles = {
         int(a.page_id): [a.title, a.lead[:200], int(a.revision_id)]
         for a in train.candidates
         if a.page_id in referenced
     }
-    return {"out": out, "articles": articles, "bench": bench}
+    return {"out": out, "articles": articles, "bench": bench, "explore": explore}
 
 
 def inline_json(data):
@@ -167,13 +177,22 @@ def load_photos(directory, articles):
             continue
         if not info["source"].startswith("https://") or not info["credit"].strip():
             raise ValueError(f"Missing photo credit for {page}")
-        png = (directory / f"{page}.png").read_bytes()
-        if not png.startswith(b"\x89PNG\r\n\x1a\n"):
-            raise ValueError(f"Invalid PNG for {page}")
+        fmt = info.get("format", "png")
+        if fmt not in ("png", "jpeg"):
+            raise ValueError("Expected a PNG or JPEG thumbnail")
+        raw = (directory / f"{page}.{fmt}").read_bytes()
+        magic = b"\x89PNG\r\n\x1a\n" if fmt == "png" else b"\xff\xd8"
+        if not raw.startswith(magic):
+            raise ValueError(f"Invalid thumbnail for {page}")
+        license_url = info.get("license", "")
+        if license_url and not license_url.startswith("https://"):
+            raise ValueError(f"Invalid license link for {page}")
         photos[page] = {
-            "image": base64.b64encode(png).decode(),
+            "image": base64.b64encode(raw).decode(),
+            "format": fmt,
             "credit": info["credit"],
             "source": info["source"],
+            "license": license_url,
         }
     return photos
 
@@ -183,15 +202,15 @@ def render(data):
     css = (HERE / "style.css").read_text(encoding="utf-8")
     hero = base64.b64encode((HERE / "lake.png").read_bytes()).decode()
     css = css.replace("lake.png", "data:image/png;base64," + hero)
-    script = (HERE / "app.js").read_text(encoding="utf-8")
-    return (
-        page.replace(
-            '<link rel="stylesheet" href="style.css" />', f"<style>{css}</style>"
+    for filename in ("explore.js", "images.js", "app.js"):
+        script = (HERE / filename).read_text(encoding="utf-8")
+        page = page.replace(
+            f'<script src="{filename}"></script>', f"<script>{script}</script>"
         )
-        .replace('<script src="app.js"></script>', f"<script>{script}</script>")
-        .replace(
-            'id="payload"></script>', 'id="payload">' + inline_json(data) + "</script>"
-        )
+    return page.replace(
+        '<link rel="stylesheet" href="style.css" />', f"<style>{css}</style>"
+    ).replace(
+        'id="payload"></script>', 'id="payload">' + inline_json(data) + "</script>"
     )
 
 
@@ -207,7 +226,7 @@ def main():
         "--output", type=Path, default=ROOT / "dist" / "VNWiki-Demo.html"
     )
     parser.add_argument(
-        "--photos", type=Path, help="Local PNG thumbnails with credits.json"
+        "--photos", type=Path, help="Local PNG/JPEG thumbnails with credits.json"
     )
     args = parser.parse_args()
     data = collect(args.study, args.verify_text)

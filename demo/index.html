@@ -51,12 +51,26 @@
     <main class="wrap">
       <aside>
         <section class="config">
-          <h2><i data-icon="tune"></i>Tùy chọn</h2>
-          <label for="profile">Hồ sơ biên tập viên</label>
-          <div class="input">
-            <i data-icon="person"></i
-            ><select id="profile"></select
-            ><i data-icon="down"></i>
+          <div class="modes">
+            <button id="manual" onclick="chooseMode(true)">Tự chọn bài</button>
+            <button id="existing" onclick="chooseMode(false)">Hồ sơ mẫu</button>
+          </div>
+          <div id="picker">
+            <label for="search">Bài bạn quan tâm <span id="counter"></span></label>
+            <input id="search" type="search" autocomplete="off" maxlength="100" />
+            <div id="matches"></div>
+            <div id="chosen"></div>
+            <button id="clear" onclick="updateChoices([])">Bỏ tất cả</button>
+            <p class="caption">Thử nhanh theo chủ đề</p>
+            <div id="examples"></div>
+          </div>
+          <div id="saved" hidden>
+            <label for="profile">Hồ sơ biên tập viên</label>
+            <div class="input">
+              <i data-icon="person"></i
+              ><select id="profile"></select
+              ><i data-icon="down"></i>
+            </div>
           </div>
           <label for="model">Mô hình</label>
           <div class="input">
@@ -68,9 +82,16 @@
             <button class="on" onclick="pick(10)">Top 10</button
             ><button onclick="pick(20)">Top 20</button>
           </fieldset>
-          <button class="primary" onclick="view(0)">Xem gợi ý <i data-icon="arrow"></i></button>
+          <button
+            class="primary"
+            id="compareButton"
+            onclick="view(activeTab === 1 ? 0 : 1)"
+          ></button>
+          <label class="online"
+            ><input id="online" type="checkbox" checked /> Tải ảnh từ Wikipedia</label
+          >
         </section>
-        <div class="note"><i data-icon="shield"></i>Hồ sơ đã được ẩn danh.</div>
+        <div class="note"><i data-icon="shield"></i><span id="privacy"></span></div>
       </aside>
       <section id="list" aria-live="polite"></section>
     </main>
@@ -90,13 +111,28 @@
     <dialog id="guide" aria-labelledby="help-title">
       <h2 id="help-title">Hướng dẫn</h2>
       <p>
-        Chọn hồ sơ, mô hình và số bài rồi nhấn <b>Xem gợi ý</b>. Hồ sơ được đánh số ngẫu nhiên
-        trong từng bản demo. Các mô hình dùng chung một hồ sơ khi so sánh.
+        <b>Tự chọn bài.</b> Chọn 1–5 bài trong 2.500 bài có nhiều biên tập viên nhất ở tập train.
+        Các bài được coi như vừa sửa cùng lúc. ContentKNN dùng văn bản của bản chụp trong danh
+        mục. ItemKNN dùng thông tin các bài có chung biên tập viên. Nhấn “Vì sao gợi ý?” để xem
+        bài nào đóng góp vào điểm.
       </p>
       <p>
-        Danh sách đã được tính trước cho kỳ kiểm tra từ tháng 6 đến hết tháng 11/2026. Hệ thống
-        loại bài đã sửa trong tập huấn luyện hoặc xác thực. Các liên kết mở phiên bản bài viết
-        dùng trong dữ liệu.
+        Dấu ↑ hoặc ↓ cho biết số bậc thay đổi so với lần chọn bài trước. “Mới” là bài vừa vào Top
+        hiện tại. Chỉ hiển thị bài có điểm dương.
+      </p>
+      <p>
+        <b>Hồ sơ mẫu.</b> Xem thứ hạng đã tính trước của năm mô hình trên cùng một hồ sơ ẩn danh.
+        Hệ thống loại bài đã sửa trong tập huấn luyện hoặc xác thực. Bảng đánh giá chỉ áp dụng cho
+        thí nghiệm trên các hồ sơ này.
+      </p>
+      <p>
+        Tiêu đề mở bài hiện hành, có thể khác với trích đoạn trong bộ dữ liệu. Các liên kết bản
+        lưu và lịch sử tác giả nằm bên dưới.
+      </p>
+      <p>
+        Khi bật ảnh trực tuyến, trình duyệt gửi mã các bài đang hiển thị đến Wikipedia để tìm ảnh.
+        Có thể tắt trong phần tùy chọn. Ảnh có liên kết đến trang nguồn và giấy phép. Chữ cái thay
+        thế khi thiếu ảnh.
       </p>
       <p>
         Tiêu đề và trích đoạn thuộc cộng đồng Wikipedia tiếng Việt. Nhóm đã bỏ mã định dạng, chuẩn
@@ -112,6 +148,8 @@
       <button class="primary" onclick="document.getElementById('guide').close()">Đóng</button>
     </dialog>
     <script type="application/json" id="payload"></script>
+    <script src="explore.js"></script>
+    <script src="images.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

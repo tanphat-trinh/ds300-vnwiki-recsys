@@ -69,3 +69,31 @@ def test_photo_credit_requires_https(tmp_path):
     (tmp_path / "credits.json").write_text(json.dumps(info))
     with pytest.raises(ValueError, match="photo credit"):
         load_photos(tmp_path, {1: []})
+
+
+def test_export_matches_sparse_graph_and_preserves_float32_weights():
+    from demo.explore import links
+
+    scores = np.array([0.12345679, 0.7171717], dtype=np.float32)
+    matrix = csr_matrix((scores, [2, 0], [0, 2, 2]), shape=(2, 3))
+    rows = links(matrix, np.array([5, 17, 99]))
+    assert rows[0][::2] == [99, 5]
+    np.testing.assert_array_equal(np.float32(rows[0][1::2]), scores)
+    assert rows[1] == []
+
+
+def test_interactive_ranking_masks_seeds_sums_scores_and_breaks_ties():
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    if not shutil.which("node"):
+        pytest.skip("Node.js needed for browser ranking test")
+    script = (Path(__file__).parents[1] / "demo" / "explore.js").read_text()
+    script += """
+    const graph = {seeds:[5,6], ItemKNN:[[6,1,9,0.5,10,0.125],[5,1,10,0.375,7,0.25]]};
+    const rows = rankSeeds(graph,[1,0],"ItemKNN");
+    console.log(JSON.stringify(rows.map(r=>[r.id,r.score,r.parts.length])));
+    """
+    result = subprocess.run(["node", "-e", script], capture_output=True, check=True)
+    assert json.loads(result.stdout) == [[9, 0.5, 1], [10, 0.5, 2], [7, 0.25, 1]]
